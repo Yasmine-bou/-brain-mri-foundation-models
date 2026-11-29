@@ -39,6 +39,10 @@ venv/
 
 *.pt
 *.pth
+
+# Training runs (checkpoints, logs, evaluation tables)
+/outputs/
+/logs/
 *.ckpt
 
 # ============================================================
