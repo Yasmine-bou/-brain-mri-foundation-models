@@ -34,11 +34,15 @@ ROTATION_3D = (-30.0 / 360 * 2 * math.pi, 30.0 / 360 * 2 * math.pi)
 MIRROR_AXES_3D = (0, 1, 2)
 
 
-def use_mask_for_norm_from_plans(preprocessed_root: Path, dataset_folder: str) -> list[bool]:
+def use_mask_for_norm_from_plans(
+    preprocessed_root: Path, dataset_folder: str
+) -> list[bool]:
     """Read ``use_mask_for_norm`` of the SSL3D plans (one flag per channel)."""
     plans = sorted((Path(preprocessed_root) / dataset_folder).glob("ptPlans__*.json"))
     if len(plans) != 1:
-        raise FileNotFoundError(f"Expected one ptPlans__*.json in {dataset_folder}, found {plans}")
+        raise FileNotFoundError(
+            f"Expected one ptPlans__*.json in {dataset_folder}, found {plans}"
+        )
     configuration = json.loads(plans[0].read_text())["configurations"]["3d_fullres"]
     return list(configuration["use_mask_for_norm"])
 
@@ -65,10 +69,15 @@ def nnunet_training_transforms(
     )
     # Fail loudly if the installed nnU-Net expects arguments we do not set.
     parameters = inspect.signature(nnUNetTrainer.get_training_transforms).parameters
-    missing = [name for name, p in parameters.items()
-               if p.default is inspect.Parameter.empty and name not in wanted]
+    missing = [
+        name
+        for name, p in parameters.items()
+        if p.default is inspect.Parameter.empty and name not in wanted
+    ]
     if missing:
-        raise RuntimeError(f"Unsupported nnU-Net version: get_training_transforms needs {missing}")
+        raise RuntimeError(
+            f"Unsupported nnU-Net version: get_training_transforms needs {missing}"
+        )
     return nnUNetTrainer.get_training_transforms(
         **{name: value for name, value in wanted.items() if name in parameters}
     )

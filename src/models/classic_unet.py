@@ -33,14 +33,22 @@ class ConvBlock(nn.Sequential):
 
     def __init__(self, in_channels: int, out_channels: int, stride: int = 1) -> None:
         super().__init__(
-            nn.Conv3d(in_channels, out_channels, kernel_size=3, stride=stride,
-                      padding=1, bias=True),
+            nn.Conv3d(
+                in_channels,
+                out_channels,
+                kernel_size=3,
+                stride=stride,
+                padding=1,
+                bias=True,
+            ),
             nn.InstanceNorm3d(out_channels, eps=1e-5, affine=True),
             nn.LeakyReLU(negative_slope=0.01, inplace=True),
         )
 
 
-def conv_stack(in_channels: int, out_channels: int, n_convs: int, stride: int = 1) -> nn.Sequential:
+def conv_stack(
+    in_channels: int, out_channels: int, n_convs: int, stride: int = 1
+) -> nn.Sequential:
     """``n_convs`` ConvBlocks; only the first one may downsample."""
     blocks = [ConvBlock(in_channels, out_channels, stride)]
     blocks += [ConvBlock(out_channels, out_channels) for _ in range(n_convs - 1)]
@@ -90,7 +98,9 @@ class ClassicUNet(nn.Module):
         self.decoder = nn.ModuleList()
         for level in range(len(self.channels) - 2, -1, -1):
             below, width = self.channels[level + 1], self.channels[level]
-            self.upsample.append(nn.ConvTranspose3d(below, width, kernel_size=2, stride=2))
+            self.upsample.append(
+                nn.ConvTranspose3d(below, width, kernel_size=2, stride=2)
+            )
             self.decoder.append(conv_stack(2 * width, width, n_convs_per_level))
 
         self.output = nn.Conv3d(self.channels[0], num_classes, kernel_size=1)

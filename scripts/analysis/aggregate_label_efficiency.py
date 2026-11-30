@@ -31,22 +31,28 @@ def load_runs(runs_dir: Path) -> list[dict]:
     for path in sorted(runs_dir.glob("*/results.json")):
         res = json.loads(path.read_text())
         final = res["final"]
-        hd95 = [v for k, v in final.items() if k.startswith("hd95_") and math.isfinite(v)]
-        runs.append({
-            "run": path.parent.name,
-            "encoder": res["encoder"],
-            "n": res["num_train_subjects"],
-            "seed": res["seed"],
-            "split": res["final_split"],
-            "dice": final["mean_dice"],
-            "hd95": statistics.mean(hd95) if hd95 else float("nan"),
-        })
+        hd95 = [
+            v for k, v in final.items() if k.startswith("hd95_") and math.isfinite(v)
+        ]
+        runs.append(
+            {
+                "run": path.parent.name,
+                "encoder": res["encoder"],
+                "n": res["num_train_subjects"],
+                "seed": res["seed"],
+                "split": res["final_split"],
+                "dice": final["mean_dice"],
+                "hd95": statistics.mean(hd95) if hd95 else float("nan"),
+            }
+        )
     return runs
 
 
 def mean_std(values: list[float]) -> tuple[float, float]:
     """Mean and sample standard deviation (0 if there is a single value)."""
-    return statistics.mean(values), (statistics.stdev(values) if len(values) > 1 else 0.0)
+    return statistics.mean(values), (
+        statistics.stdev(values) if len(values) > 1 else 0.0
+    )
 
 
 def summarise(runs: list[dict]) -> list[dict]:
@@ -65,15 +71,22 @@ def summarise(runs: list[dict]) -> list[dict]:
                 row[f"{enc}_hd95"] = mean_std([r["hd95"] for r in seeds.values()])
             row[f"{enc}_seeds"] = sorted(seeds)
         shared = sorted(set(row["pretrained_seeds"]) & set(row["random_seeds"]))
-        gaps = [by_key[(n, "pretrained")][s]["dice"] - by_key[(n, "random")][s]["dice"] for s in shared]
+        gaps = [
+            by_key[(n, "pretrained")][s]["dice"] - by_key[(n, "random")][s]["dice"]
+            for s in shared
+        ]
         row["gaps"] = gaps
         rows.append(row)
     return rows
 
 
 def print_table(rows: list[dict], split: str) -> None:
-    print(f"Mean Dice (foreground classes) on the {split} split, mean +- std over seeds")
-    print(f"{'n':>4} | {'pretrained':^17} | {'random':^17} | gap per seed (pretrained - random)")
+    print(
+        f"Mean Dice (foreground classes) on the {split} split, mean +- std over seeds"
+    )
+    print(
+        f"{'n':>4} | {'pretrained':^17} | {'random':^17} | gap per seed (pretrained - random)"
+    )
     for row in rows:
         cells = []
         for enc in ENCODERS:
@@ -90,16 +103,34 @@ def print_table(rows: list[dict], split: str) -> None:
 def write_csv(rows: list[dict], path: Path) -> None:
     with path.open("w", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow(["n", "encoder", "dice_mean", "dice_std", "hd95_mean", "hd95_std", "num_seeds"])
+        writer.writerow(
+            [
+                "n",
+                "encoder",
+                "dice_mean",
+                "dice_std",
+                "hd95_mean",
+                "hd95_std",
+                "num_seeds",
+            ]
+        )
         for row in rows:
             for enc in ENCODERS:
                 if f"{enc}_dice" in row:
-                    writer.writerow([row["n"], enc, *row[f"{enc}_dice"], *row[f"{enc}_hd95"],
-                                     len(row[f"{enc}_seeds"])])
+                    writer.writerow(
+                        [
+                            row["n"],
+                            enc,
+                            *row[f"{enc}_dice"],
+                            *row[f"{enc}_hd95"],
+                            len(row[f"{enc}_seeds"]),
+                        ]
+                    )
 
 
 def plot(rows: list[dict], path: Path) -> None:
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
@@ -108,7 +139,9 @@ def plot(rows: list[dict], path: Path) -> None:
         ns = [r["n"] for r in rows if f"{enc}_dice" in r]
         means = [r[f"{enc}_dice"][0] for r in rows if f"{enc}_dice" in r]
         stds = [r[f"{enc}_dice"][1] for r in rows if f"{enc}_dice" in r]
-        ax.errorbar(ns, means, yerr=stds, marker="o", capsize=3, label=f"frozen {enc} encoder")
+        ax.errorbar(
+            ns, means, yerr=stds, marker="o", capsize=3, label=f"frozen {enc} encoder"
+        )
     ax.set_xscale("log")
     ax.set_xticks([r["n"] for r in rows], [str(r["n"]) for r in rows])
     ax.set_xlabel("labelled training subjects")
@@ -119,10 +152,16 @@ def plot(rows: list[dict], path: Path) -> None:
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("--runs-dir", type=Path, default=ROOT / "outputs/frozen_decoder")
-    p.add_argument("--out-prefix", type=Path, default=None,
-                   help="Prefix of the CSV/PNG files (default: <runs-dir>/label_efficiency).")
+    p.add_argument(
+        "--out-prefix",
+        type=Path,
+        default=None,
+        help="Prefix of the CSV/PNG files (default: <runs-dir>/label_efficiency).",
+    )
     args = p.parse_args()
 
     runs = load_runs(args.runs_dir)

@@ -89,13 +89,19 @@ class FrozenEncoderDecoder(nn.Module):
 
     def decoder_state_dict(self) -> dict[str, torch.Tensor]:
         """Decoder weights without the shared encoder (small checkpoints)."""
-        return {k: v for k, v in self.decoder.state_dict().items() if not k.startswith("encoder.")}
+        return {
+            k: v
+            for k, v in self.decoder.state_dict().items()
+            if not k.startswith("encoder.")
+        }
 
     def load_decoder_state_dict(self, state: dict[str, torch.Tensor]) -> None:
         """Load weights saved by :meth:`decoder_state_dict`."""
         missing, unexpected = self.decoder.load_state_dict(state, strict=False)
         if unexpected or any(not k.startswith("encoder.") for k in missing):
-            raise RuntimeError(f"Decoder weights mismatch: missing={missing}, unexpected={unexpected}")
+            raise RuntimeError(
+                f"Decoder weights mismatch: missing={missing}, unexpected={unexpected}"
+            )
 
     def encoder_checksum(self) -> float:
         """Sum of all encoder weights, to check that training left them unchanged."""

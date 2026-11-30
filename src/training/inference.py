@@ -20,7 +20,9 @@ from torch import nn
 from src.metrics.segmentation_metrics import dice_score, hd95_score
 
 
-def _gaussian_weight(patch_size: tuple[int, int, int], sigma_scale: float = 0.125) -> torch.Tensor:
+def _gaussian_weight(
+    patch_size: tuple[int, int, int], sigma_scale: float = 0.125
+) -> torch.Tensor:
     """Gaussian importance map, maximal at the patch centre."""
     axes = []
     for size in patch_size:
@@ -97,7 +99,9 @@ def predict_logits(
                     slice(x, x + patch_size[2]),
                 )
                 patch = volume[(0, slice(None), *window)][None].to(device)
-                with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=amp):
+                with torch.autocast(
+                    device_type=device.type, dtype=torch.float16, enabled=amp
+                ):
                     out = model(patch)[0].float()
                 logits_sum[(slice(None), *window)] += out * weight
                 weight_sum[window] += weight
@@ -122,7 +126,9 @@ def predict_segmentation(
     0 after normalisation, but so are many real voxels, so it is not masked
     out by a rule on the image.
     """
-    logits = predict_logits(model, image, patch_size, num_classes, overlap, device, use_amp)
+    logits = predict_logits(
+        model, image, patch_size, num_classes, overlap, device, use_amp
+    )
     return logits.argmax(0).numpy().astype(np.int16)
 
 
@@ -147,5 +153,7 @@ def evaluate_prediction(
         results[f"dice_{label}"] = dice_score(prediction, target, label)
         if compute_hd95:
             results[f"hd95_{label}"] = hd95_score(prediction, target, label, spacing)
-    results["mean_dice"] = float(np.nanmean([results[f"dice_{label}"] for label in labels]))
+    results["mean_dice"] = float(
+        np.nanmean([results[f"dice_{label}"] for label in labels])
+    )
     return results

@@ -6,7 +6,7 @@ imbalance (small tissues such as the brainstem).
 Note on label -1: in the preprocessed data, -1 marks background outside the
 image signal. It must be trained as background (mapped to 0 before the
 loss, as nnU-Net does); ignoring it lets the network predict tissue in more
-than half of each volume. 
+than half of each volume.
 """
 
 from __future__ import annotations
@@ -43,8 +43,12 @@ class DiceCELoss(nn.Module):
             cross-entropy (1.0 = equally).
     """
 
-    def __init__(self, ignore_index: int | None = None, smooth: float = 1e-5,
-                 dice_weight: float = 1.0):
+    def __init__(
+        self,
+        ignore_index: int | None = None,
+        smooth: float = 1e-5,
+        dice_weight: float = 1.0,
+    ):
         super().__init__()
         self.ignore_index = ignore_index
         self.smooth = smooth
@@ -70,8 +74,8 @@ class DiceCELoss(nn.Module):
             valid_f = valid.unsqueeze(1).float()
 
         probs = logits.softmax(dim=1) * valid_f
-        onehot = F.one_hot(target.clamp(min=0), num_classes)        # (B, D, H, W, K)
-        onehot = onehot.permute(0, 4, 1, 2, 3).float() * valid_f    # (B, K, D, H, W)
+        onehot = F.one_hot(target.clamp(min=0), num_classes)  # (B, D, H, W, K)
+        onehot = onehot.permute(0, 4, 1, 2, 3).float() * valid_f  # (B, K, D, H, W)
 
         dims = (0, 2, 3, 4)
         intersection = (probs * onehot).sum(dims)
