@@ -11,6 +11,9 @@ Run from the repository root, inside the nnSSL container on a GPU node:
 Outputs (in the run directory):
     eval_<split>_cases.csv     one row per volume: Dice and HD95 per class
     eval_<split>_summary.json  mean and std over volumes, per class and overall
+    predictions_<split>/       with --save-predictions: one <case_id>.npz per volume,
+                               the predicted label map (array "prediction", int8,
+                               same shape as the preprocessed volume)
 """
 
 from __future__ import annotations
@@ -37,6 +40,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="Override the data location stored in the run config.")
     p.add_argument("--overlap", type=float, default=0.5)
     p.add_argument("--no-hd95", action="store_true", help="Skip HD95 (faster).")
+    p.add_argument("--save-predictions", action="store_true",
+                   help="Also save each predicted label map (for notebooks and figures).")
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     return p.parse_args(argv)
 
@@ -56,11 +61,18 @@ def main(argv: list[str] | None = None) -> None:
     patch = (config["patch_size"],) * 3
     use_amp = not config["no_amp"]
 
+    prediction_dir = args.run_dir / f"predictions_{args.split}"
+    if args.save_predictions:
+        prediction_dir.mkdir(exist_ok=True)
+
     rows = []
     for i in range(len(dataset)):
         sample = dataset[i]
         prediction = predict_segmentation(model, sample["image"], patch, NUM_CLASSES,
                                           args.overlap, args.device, use_amp)
+        if args.save_predictions:
+            np.savez_compressed(prediction_dir / f"{sample['case_id']}.npz",
+                                prediction=prediction.astype(np.int8))
         metrics = evaluate_prediction(prediction, sample["mask"].numpy(), FOREGROUND_LABELS,
                                       compute_hd95=not args.no_hd95)
         rows.append({"case_id": sample["case_id"], **metrics})

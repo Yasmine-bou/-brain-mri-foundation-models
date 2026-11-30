@@ -117,9 +117,10 @@ def predict_segmentation(
 ) -> np.ndarray:
     """Label map (D, H, W) for one volume (argmax of the sliding-window logits).
 
-    No mask is applied: after Z-scoring, the background outside the image
-    signal is not 0, so it cannot be recovered from the image; the network
-    itself is trained to predict background there.
+    No mask is applied: the network itself is trained to predict background
+    outside the image signal (label -1), as in nnU-Net. That region is about
+    0 after normalisation, but so are many real voxels, so it is not masked
+    out by a rule on the image.
     """
     logits = predict_logits(model, image, patch_size, num_classes, overlap, device, use_amp)
     return logits.argmax(0).numpy().astype(np.int16)
