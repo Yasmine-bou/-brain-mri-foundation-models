@@ -66,85 +66,121 @@ from src.training.nnunet_augmentation import (
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
 
     # Data
-    p.add_argument("--preprocessed-root", type=Path, default=ROOT / "data/nnUNet_preprocessed")
+    p.add_argument(
+        "--preprocessed-root", type=Path, default=ROOT / "data/nnUNet_preprocessed"
+    )
     p.add_argument("--dataset", choices=["feta", "bobs"], default="feta")
-    p.add_argument("--num-train-subjects", type=int, default=None,
-                   help="Use only M randomly chosen training subjects (label efficiency).")
-    p.add_argument("--subset-seed", type=int, default=0, help="Seed for choosing the M subjects.")
+    p.add_argument(
+        "--num-train-subjects",
+        type=int,
+        default=None,
+        help="Use only M randomly chosen training subjects (label efficiency).",
+    )
+    p.add_argument(
+        "--subset-seed", type=int, default=0, help="Seed for choosing the M subjects."
+    )
 
     # Model
-    p.add_argument("--encoder", choices=["pretrained", "random"], required=True,
-                   help="Weights of the frozen encoder.")
-    p.add_argument("--checkpoint", type=str, default=DEFAULT_CHECKPOINT,
-                   help="SSL3D checkpoint (used by --encoder pretrained).")
+    p.add_argument(
+        "--encoder",
+        choices=["pretrained", "random"],
+        required=True,
+        help="Weights of the frozen encoder.",
+    )
+    p.add_argument(
+        "--checkpoint",
+        type=str,
+        default=DEFAULT_CHECKPOINT,
+        help="SSL3D checkpoint (used by --encoder pretrained).",
+    )
 
     # Training (defaults = team recipe, as in train_unet.py)
     p.add_argument("--patch-size", type=int, default=160, help="Cubic patch size.")
     p.add_argument("--batch-size", type=int, default=1)
     p.add_argument("--epochs", type=int, default=100)
     p.add_argument("--iterations-per-epoch", type=int, default=250)
-    p.add_argument("--lr", type=float, default=1e-4, help="Initial AdamW learning rate.")
+    p.add_argument(
+        "--lr", type=float, default=1e-4, help="Initial AdamW learning rate."
+    )
     p.add_argument("--weight-decay", type=float, default=3e-5)
-    p.add_argument("--foreground-prob", type=float, default=0.33,
-                   help="Probability that a patch is centred on a foreground voxel.")
+    p.add_argument(
+        "--foreground-prob",
+        type=float,
+        default=0.33,
+        help="Probability that a patch is centred on a foreground voxel.",
+    )
     p.add_argument("--no-amp", action="store_true", help="Disable mixed precision.")
     p.add_argument("--grad-clip", type=float, default=12.0)
     p.add_argument("--num-workers", type=int, default=4)
-    p.add_argument("--seed", type=int, default=0, help="Decoder initialisation and training seed.")
+    p.add_argument(
+        "--seed", type=int, default=0, help="Decoder initialisation and training seed."
+    )
 
     # Validation and outputs
     p.add_argument("--val-every", type=int, default=10, help="Validate every N epochs.")
     p.add_argument("--val-overlap", type=float, default=0.5)
     p.add_argument("--output-dir", type=Path, default=ROOT / "outputs/frozen_decoder")
     p.add_argument("--run-name", type=str, required=True)
-    p.add_argument("--resume", action="store_true", help="Continue from last.pt of this run.")
-    p.add_argument("--final-split", choices=["val", "test"], default="val",
-                   help="Split on which best.pt is scored at the end (use test only once, "
-                        "when the experiments are final).")
-    p.add_argument("--skip-final-eval", action="store_true", help="Skip the final Dice/HD95 evaluation.")
+    p.add_argument(
+        "--resume", action="store_true", help="Continue from last.pt of this run."
+    )
+    p.add_argument(
+        "--final-split",
+        choices=["val", "test"],
+        default="val",
+        help="Split on which best.pt is scored at the end (use test only once, "
+        "when the experiments are final).",
+    )
+    p.add_argument(
+        "--skip-final-eval",
+        action="store_true",
+        help="Skip the final Dice/HD95 evaluation.",
+    )
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
 
     args = p.parse_args(argv)
-    divisor = 2 ** 5  # ResEncL has 6 stages, i.e. 5 downsamplings
+    divisor = 2**5  # ResEncL has 6 stages, i.e. 5 downsamplings
     if args.patch_size % divisor:
         p.error(f"--patch-size must be a multiple of {divisor}")
     return args
 
 
-def official_train_case_ids(preprocessed_root: Path, dataset: str) -> set[str]:
-    """Case ids of the official training split (fold 0 of ``splits_final.json``).
-
-    ``SSL3DDataset(split="train")`` returns every non-test case (train + val), so the
-    training set has to be restricted explicitly; otherwise the validation volumes
-    would be used for training and the validation Dice would be optimistic.
-    """
-    root = Path(preprocessed_root)
-    name = DATASET_IDS[dataset]  # folder name, e.g. "Dataset101_FeTA"
-    dataset_root = root if root.name == name else root / name  # same convention as SSL3DDataset
-    splits_path = dataset_root / "splits_final.json"
-    with open(splits_path) as f:
-        return set(json.load(f)[0]["train"])
-
-
 @torch.no_grad()
-def final_evaluation(model: FrozenEncoderDecoder, args: argparse.Namespace, split: str) -> dict[str, float]:
+def final_evaluation(
+    model: FrozenEncoderDecoder, args: argparse.Namespace, split: str
+) -> dict[str, float]:
     """Mean Dice and HD95 per foreground class over all volumes of a split."""
-    dataset = SSL3DDataset(args.preprocessed_root, args.dataset, split, patch_size=None, sampling="center")
+    dataset = SSL3DDataset(
+        args.preprocessed_root, args.dataset, split, patch_size=None, sampling="center"
+    )
     patch = (args.patch_size,) * 3
     model.eval()
     per_case = []
     for i in range(len(dataset)):
         sample = dataset[i]
-        prediction = predict_segmentation(model, sample["image"], patch, NUM_CLASSES,
-                                          args.val_overlap, args.device, not args.no_amp)
-        per_case.append(evaluate_prediction(prediction, sample["mask"].numpy(), FOREGROUND_LABELS))
+        prediction = predict_segmentation(
+            model,
+            sample["image"],
+            patch,
+            NUM_CLASSES,
+            args.val_overlap,
+            args.device,
+            not args.no_amp,
+        )
+        per_case.append(
+            evaluate_prediction(prediction, sample["mask"].numpy(), FOREGROUND_LABELS)
+        )
 
     summary: dict[str, float] = {"num_cases": len(per_case)}
     for key in per_case[0]:
-        values = [m[key] for m in per_case if np.isfinite(m[key])]  # HD95 is undefined for absent classes
+        values = [
+            m[key] for m in per_case if np.isfinite(m[key])
+        ]  # HD95 is undefined for absent classes
         summary[key] = float(np.mean(values)) if values else float("nan")
     return summary
 
@@ -158,48 +194,66 @@ def main(argv: list[str] | None = None) -> None:
     amp = (not args.no_amp) and device.type == "cuda"
 
     # ------------------------------------------------------------- data
-    train_set = SSL3DDataset(args.preprocessed_root, args.dataset, "train",
-                             patch_size=args.patch_size, sampling="foreground",
-                             foreground_probability=args.foreground_prob)
-    all_ids = [p.name[: -len(".b2nd")] for p in train_set.images]
-
-    # Keep only the official training cases (the validation cases must never be trained on).
-    official = official_train_case_ids(args.preprocessed_root, args.dataset)
-    keep = [i for i, cid in enumerate(all_ids) if cid in official]
-    if len(keep) != len(official):
-        raise RuntimeError(f"Found {len(keep)} of the {len(official)} official training cases")
-    case_ids = [all_ids[i] for i in keep]
-    train_set = Subset(train_set, keep)
+    train_set = SSL3DDataset(
+        args.preprocessed_root,
+        args.dataset,
+        "train",
+        patch_size=args.patch_size,
+        sampling="foreground",
+        foreground_probability=args.foreground_prob,
+    )
+    # SSL3DDataset already selects the official training split.
+    case_ids = [p.name.removesuffix(".b2nd") for p in train_set.images]
 
     if args.num_train_subjects is not None:
         if not 1 <= args.num_train_subjects <= len(train_set):
             raise ValueError(f"--num-train-subjects must be in [1, {len(train_set)}]")
         rng = np.random.default_rng(args.subset_seed)
-        chosen = sorted(rng.choice(len(train_set), args.num_train_subjects, replace=False).tolist())
+        chosen = sorted(
+            rng.choice(len(train_set), args.num_train_subjects, replace=False).tolist()
+        )
         train_set = Subset(train_set, chosen)
         case_ids = [case_ids[i] for i in chosen]
 
     # nnU-Net's training augmentation, applied per sample in the workers.
-    use_mask_for_norm = use_mask_for_norm_from_plans(args.preprocessed_root, DATASET_IDS[args.dataset])
-    transforms = nnunet_training_transforms((args.patch_size,) * 3, NUM_CLASSES, use_mask_for_norm)
+    use_mask_for_norm = use_mask_for_norm_from_plans(
+        args.preprocessed_root, DATASET_IDS[args.dataset]
+    )
+    transforms = nnunet_training_transforms(
+        (args.patch_size,) * 3, NUM_CLASSES, use_mask_for_norm
+    )
     train_set = NnUNetAugmentedDataset(train_set, transforms)
 
-    sampler = RandomSampler(train_set, replacement=True,
-                            num_samples=args.iterations_per_epoch * args.batch_size,
-                            generator=torch.Generator().manual_seed(args.seed))
-    loader = DataLoader(train_set, batch_size=args.batch_size, sampler=sampler,
-                        num_workers=args.num_workers, pin_memory=device.type == "cuda",
-                        drop_last=True, persistent_workers=args.num_workers > 0,
-                        worker_init_fn=seed_worker)
-    val_set = SSL3DDataset(args.preprocessed_root, args.dataset, "val",
-                           patch_size=None, sampling="center")
-    val_ids = {p.name[: -len(".b2nd")] for p in val_set.images}
-    if set(case_ids) & val_ids:
-        raise RuntimeError("Training and validation cases overlap")
+    sampler = RandomSampler(
+        train_set,
+        replacement=True,
+        num_samples=args.iterations_per_epoch * args.batch_size,
+        generator=torch.Generator().manual_seed(args.seed),
+    )
+    loader = DataLoader(
+        train_set,
+        batch_size=args.batch_size,
+        sampler=sampler,
+        num_workers=args.num_workers,
+        pin_memory=device.type == "cuda",
+        drop_last=True,
+        persistent_workers=args.num_workers > 0,
+        worker_init_fn=seed_worker,
+    )
+    val_set = SSL3DDataset(
+        args.preprocessed_root, args.dataset, "val", patch_size=None, sampling="center"
+    )
+    # Check participant IDs, not individual MRI sessions (important for BOBs).
+    train_subjects = {case.split("_")[0] for case in case_ids}
+    val_subjects = {p.name.removesuffix(".b2nd").split("_")[0] for p in val_set.images}
+    overlap = train_subjects & val_subjects
+    if overlap:
+        raise RuntimeError(f"Train/validation leakage detected: {sorted(overlap)}")
 
     # ------------------------------------------------------------- model
-    model = FrozenEncoderDecoder(args.encoder, args.checkpoint, NUM_CLASSES,
-                                 decoder_seed=args.seed).to(device)
+    model = FrozenEncoderDecoder(
+        args.encoder, args.checkpoint, NUM_CLASSES, decoder_seed=args.seed
+    ).to(device)
     if any(p.requires_grad for p in model.encoder.parameters()):
         raise RuntimeError("The encoder must be frozen")
     params = model.trainable_parameters()
@@ -221,18 +275,26 @@ def main(argv: list[str] | None = None) -> None:
 
     n_frozen = sum(p.numel() for p in model.encoder.parameters())
     n_trainable = sum(p.numel() for p in params)
-    config = {**{k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
-              "train_case_ids": case_ids, "git_commit": git_commit(),
-              "frozen_parameters": n_frozen, "trainable_parameters": n_trainable}
+    config = {
+        **{k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
+        "train_case_ids": case_ids,
+        "git_commit": git_commit(),
+        "frozen_parameters": n_frozen,
+        "trainable_parameters": n_trainable,
+    }
     (run_dir / "config.json").write_text(json.dumps(config, indent=2))
-    print(f"{len(case_ids)} training subjects, {len(val_set)} validation volumes; "
-          f"{args.encoder} encoder ({n_frozen / 1e6:.1f}M frozen), "
-          f"decoder ({n_trainable / 1e6:.1f}M trainable)")
+    print(
+        f"{len(case_ids)} training subjects, {len(val_set)} validation volumes; "
+        f"{args.encoder} encoder ({n_frozen / 1e6:.1f}M frozen), "
+        f"decoder ({n_trainable / 1e6:.1f}M trainable)"
+    )
 
     metrics_path = run_dir / "metrics.csv"
     if not (args.resume and metrics_path.exists()):
         with metrics_path.open("w", newline="") as f:
-            csv.writer(f).writerow(["epoch", "train_loss", "lr", "val_mean_dice", "epoch_seconds"])
+            csv.writer(f).writerow(
+                ["epoch", "train_loss", "lr", "val_mean_dice", "epoch_seconds"]
+            )
 
     # ------------------------------------------------------------- training
     model.train()
@@ -251,7 +313,9 @@ def main(argv: list[str] | None = None) -> None:
             mask = batch["mask"].to(device, non_blocking=True).clamp(min=0)
 
             optimizer.zero_grad(set_to_none=True)
-            with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=amp):
+            with torch.autocast(
+                device_type=device.type, dtype=torch.float16, enabled=amp
+            ):
                 logits = model(image)
             loss = loss_fn(logits, mask)
             scaler.scale(loss).backward()
@@ -266,18 +330,38 @@ def main(argv: list[str] | None = None) -> None:
             val_dice = validate(model, val_set, args)
             if val_dice > best_dice:
                 best_dice = val_dice
-                torch.save({"decoder": model.decoder_state_dict(), "epoch": epoch,
-                            "val_mean_dice": val_dice, "config": config}, best_path)
+                torch.save(
+                    {
+                        "decoder": model.decoder_state_dict(),
+                        "epoch": epoch,
+                        "val_mean_dice": val_dice,
+                        "config": config,
+                    },
+                    best_path,
+                )
 
         seconds = time.time() - start
         with metrics_path.open("a", newline="") as f:
-            csv.writer(f).writerow([epoch, np.mean(losses), lr, val_dice, round(seconds, 1)])
-        print(f"epoch {epoch:4d}  loss {np.mean(losses):.4f}  lr {lr:.2e}  "
-              f"val Dice {val_dice:.4f}  ({seconds:.0f}s)", flush=True)
+            csv.writer(f).writerow(
+                [epoch, np.mean(losses), lr, val_dice, round(seconds, 1)]
+            )
+        print(
+            f"epoch {epoch:4d}  loss {np.mean(losses):.4f}  lr {lr:.2e}  "
+            f"val Dice {val_dice:.4f}  ({seconds:.0f}s)",
+            flush=True,
+        )
 
-        torch.save({"decoder": model.decoder_state_dict(), "optimizer": optimizer.state_dict(),
-                    "scaler": scaler.state_dict(), "epoch": epoch,
-                    "best_val_dice": best_dice, "config": config}, last_path)
+        torch.save(
+            {
+                "decoder": model.decoder_state_dict(),
+                "optimizer": optimizer.state_dict(),
+                "scaler": scaler.state_dict(),
+                "epoch": epoch,
+                "best_val_dice": best_dice,
+                "config": config,
+            },
+            last_path,
+        )
 
     if model.encoder_checksum() != encoder_checksum:
         raise RuntimeError("The frozen encoder changed during training")
@@ -288,12 +372,17 @@ def main(argv: list[str] | None = None) -> None:
     if not args.skip_final_eval:
         best = torch.load(best_path, map_location=device, weights_only=False)
         model.load_decoder_state_dict(best["decoder"])
-        results = {"encoder": args.encoder, "dataset": args.dataset,
-                   "num_train_subjects": len(case_ids), "seed": args.seed,
-                   "subset_seed": args.subset_seed, "best_epoch": best["epoch"],
-                   "best_val_mean_dice": best["val_mean_dice"],
-                   "final_split": args.final_split,
-                   "final": final_evaluation(model, args, args.final_split)}
+        results = {
+            "encoder": args.encoder,
+            "dataset": args.dataset,
+            "num_train_subjects": len(case_ids),
+            "seed": args.seed,
+            "subset_seed": args.subset_seed,
+            "best_epoch": best["epoch"],
+            "best_val_mean_dice": best["val_mean_dice"],
+            "final_split": args.final_split,
+            "final": final_evaluation(model, args, args.final_split),
+        }
         (run_dir / "results.json").write_text(json.dumps(results, indent=2))
         print(json.dumps(results, indent=2))
 

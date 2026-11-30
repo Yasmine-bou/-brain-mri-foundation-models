@@ -27,7 +27,7 @@ Data format:
         W : Width
 
 Segmentation labels:
-    -1     : Ignore label (excluded from the segmentation loss)
+    -1     : Padding/outside-signal label; handled by the training pipeline
      0     : Background
      1..7  : Foreground anatomical classes
 
@@ -35,8 +35,8 @@ Important:
     - This module only loads and samples existing preprocessed volumes.
     - No additional preprocessing or label remapping is performed.
     - Original dataset files are never modified.
-    - The training loss must ignore voxels labeled -1
-      (e.g., CrossEntropyLoss(ignore_index=-1)).
+    - How the training loss treats label -1 is determined by the
+      training pipeline, not by this Dataset.
 
 Sampling strategy:
     Training:
@@ -52,6 +52,8 @@ Sampling strategy:
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 from typing import Literal
 
@@ -84,6 +86,23 @@ SPLIT_FOLDERS = {
 # Allowed segmentation labels:
 # -1 = ignored voxel, 0 = background, 1..7 = foreground classes.
 ALLOWED_LABELS = frozenset(range(-1, 8))
+
+# The committed split files, not folder contents, define the experimental splits.
+SPLITS_DIR = Path(__file__).resolve().parents[2] / "data" / "splits"
+EXPECTED_CASES = {
+    "feta": {"train": 48, "val": 16, "test": 16},
+    "bobs": {"train": 42, "val": 15, "test": 14},
+}
+
+
+def _participant_id(case_id: str) -> str:
+    """Read a BOBs participant ID from a session-level case name."""
+    match = re.match(r"^(sub-[A-Za-z0-9]+)(?:_|$)", case_id)
+    if match is None:
+        raise ValueError(
+            f"Cannot extract BOBs participant ID from case name: {case_id}"
+        )
+    return match.group(1)
 
 
 # ---------------------------------------------------------------------
@@ -303,6 +322,57 @@ class SSL3DDataset(Dataset):
             )
 
         # -------------------------------------------------------------
+        # 5. Enforce the official, committed subject/participant split
+        # -------------------------------------------------------------
+
+        split_path = SPLITS_DIR / f"{dataset}_splits.json"
+        if not split_path.is_file():
+            raise FileNotFoundError(f"Official split file missing: {split_path}")
+        splits = json.loads(split_path.read_text(encoding="utf-8"))
+        if set(splits) != {"train", "val", "test"}:
+            raise ValueError(f"Expected train/val/test keys in {split_path}")
+        for name, ids in splits.items():
+            if not isinstance(ids, list) or any(not isinstance(i, str) for i in ids):
+                raise ValueError(f"Invalid {name} IDs in {split_path}")
+            if len(ids) != len(set(ids)):
+                raise ValueError(f"Duplicate IDs in {name} of {split_path}")
+        if (
+            set(splits["train"]) & set(splits["val"])
+            or set(splits["train"]) & set(splits["test"])
+            or set(splits["val"]) & set(splits["test"])
+        ):
+            raise ValueError(f"Overlapping official splits: {split_path}")
+
+        expected_ids = set(splits[split])
+        if dataset == "feta":
+
+            def case_id_to_subject(case_id):
+                return case_id
+        else:
+            case_id_to_subject = _participant_id
+
+        # A preprocessing folder may contain extra cases from an older run.
+        # They must NEVER enter the requested experimental split.
+        self.images = [
+            path
+            for path in self.images
+            if case_id_to_subject(path.name.removesuffix(".b2nd")) in expected_ids
+        ]
+        present_ids = {
+            case_id_to_subject(path.name.removesuffix(".b2nd")) for path in self.images
+        }
+        missing = expected_ids - present_ids
+        if missing:
+            raise ValueError(
+                f"{dataset}/{split}: missing official subjects/participants: {sorted(missing)}"
+            )
+        if len(self.images) != EXPECTED_CASES[dataset][split]:
+            raise ValueError(
+                f"{dataset}/{split}: expected {EXPECTED_CASES[dataset][split]} MRI cases, "
+                f"found {len(self.images)} after split filtering"
+            )
+
+        # -------------------------------------------------------------
         # 5. Store dataset configuration
         # -------------------------------------------------------------
 
@@ -395,8 +465,7 @@ class SSL3DDataset(Dataset):
             - Image padding uses 0.
             - Segmentation padding uses -1 (ignore label).
 
-        The -1 padding prevents artificial background voxels
-        from contributing to the segmentation loss.
+        The training pipeline decides how to handle -1 labels in the loss.
         """
 
         # -------------------------------------------------------------
@@ -502,7 +571,7 @@ class SSL3DDataset(Dataset):
         )
 
         # Initialize the segmentation patch with ignore labels.
-        # Padded voxels must not contribute to the segmentation loss.
+        # The training pipeline decides how padded voxels enter the loss.
         seg_patch = np.full(
             (1, *patch_shape),
             -1,
