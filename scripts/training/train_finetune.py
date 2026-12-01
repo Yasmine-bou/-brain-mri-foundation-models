@@ -3,7 +3,10 @@
 Uses the same data, augmentations, loss and validation protocol
 as the existing frozen-decoder experiments.
 
+Both encoder and decoder are trainable.
+
 Only train/validation data are accessed. Test evaluation is separate.
+GPU memory usage is monitored during training and validation.
 """
 
 from __future__ import annotations
@@ -105,7 +108,7 @@ def parse_args():
 
 
 def save_checkpoint(path, model, epoch, config, **extra):
-    """Store both trainable encoder and decoder weights."""
+    """Save both trainable encoder and decoder weights."""
     state = {
         "encoder": {
             k: v.detach().cpu().clone() for k, v in model.encoder.state_dict().items()
@@ -119,6 +122,24 @@ def save_checkpoint(path, model, epoch, config, **extra):
     }
 
     torch.save(state, path)
+
+
+def print_gpu_memory(stage: str, device: torch.device) -> None:
+    """Print PyTorch peak GPU memory since the last reset."""
+    if device.type != "cuda":
+        return
+
+    torch.cuda.synchronize(device)
+
+    allocated = torch.cuda.max_memory_allocated(device) / 1024**3
+    reserved = torch.cuda.max_memory_reserved(device) / 1024**3
+
+    print(
+        f"[GPU MEMORY] {stage} | "
+        f"peak allocated={allocated:.2f} GiB | "
+        f"peak reserved={reserved:.2f} GiB",
+        flush=True,
+    )
 
 
 def main():
@@ -333,6 +354,11 @@ def main():
         start_time = time.time()
         losses = []
 
+        # Reset memory peaks before this epoch's training.
+        if device.type == "cuda":
+            torch.cuda.synchronize(device)
+            torch.cuda.reset_peak_memory_stats(device)
+
         for step, batch in enumerate(loader):
             iteration = epoch * args.iterations_per_epoch + step
 
@@ -379,6 +405,15 @@ def main():
 
             losses.append(loss.item())
 
+        # ------------------------------------------------ GPU training memory
+
+        print_gpu_memory(
+            f"Epoch {epoch + 1} TRAIN",
+            device,
+        )
+
+        # -------------------------------------------------- validation
+
         val_dice = float("nan")
 
         should_validate = not args.skip_validation and (
@@ -386,7 +421,17 @@ def main():
         )
 
         if should_validate:
+            # Measure validation peaks separately from training.
+            if device.type == "cuda":
+                torch.cuda.synchronize(device)
+                torch.cuda.reset_peak_memory_stats(device)
+
             val_dice = validate(model, val_set, args)
+
+            print_gpu_memory(
+                f"Epoch {epoch + 1} VALIDATION",
+                device,
+            )
 
             if not np.isfinite(val_dice):
                 raise RuntimeError("Non-finite validation Dice")
@@ -439,7 +484,14 @@ def main():
         f"Training finished. Best val Dice: {best_dice:.4f}",
         flush=True,
     )
-    print(f"Best checkpoint: {best_path}", flush=True)
+
+    if best_path.exists():
+        print(f"Best checkpoint: {best_path}", flush=True)
+    else:
+        print(
+            "No best.pt: validation was skipped.",
+            flush=True,
+        )
 
 
 if __name__ == "__main__":
