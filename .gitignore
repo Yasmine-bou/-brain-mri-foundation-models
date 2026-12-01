@@ -40,8 +40,15 @@ venv/
 *.pt
 *.pth
 
-# Training runs (checkpoints, logs, evaluation tables)
-/outputs/
+# Training runs: ignore everything except the small result files of the
+# two U-Net runs used in the notebook (checkpoints stay out via *.pt)
+/outputs/*
+!/outputs/unet/
+/outputs/unet/*
+!/outputs/unet/feta_unet_seed0/
+!/outputs/unet/feta_unet_nnaug_seed0/
+# Predicted label maps are derived from FeTA data (data-use agreement): keep them local
+/outputs/unet/*/predictions_*/
 /logs/
 *.ckpt
 

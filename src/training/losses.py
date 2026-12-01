@@ -29,18 +29,15 @@ class DiceCELoss(nn.Module):
             small ones (e.g. brainstem) matter as much as large ones.
             "Soft" = it uses probabilities instead of hard labels, so it can
             be differentiated. Each class's Dice is computed over all patches
-            of the batch together ("batch Dice", as in nnU-Net).
-
-    A perfect prediction gives 0 + (1 - 1) = 0.
+            of the batch together.
 
     Args:
-        ignore_index: A label whose voxels are left out of both terms.
+        ignore_index: A label whose voxels are left out of both terms
             Default None: every voxel counts (what we want; label -1 is
-            mapped to 0 before the loss).
+            mapped to 0 before the loss)
         smooth: Tiny number added to the Dice fraction, so it never divides
             by 0 when a tissue is absent from the batch.
-        dice_weight: How much the Dice term counts relative to
-            cross-entropy (1.0 = equally).
+        dice_weight: How much the Dice term counts relative to cross-entropy (1.0 = equally)
     """
 
     def __init__(

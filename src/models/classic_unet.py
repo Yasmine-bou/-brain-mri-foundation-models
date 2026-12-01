@@ -3,19 +3,18 @@
 A plain (non-residual) 3D U-Net in the style of Çiçek et al. (2016) and
 nnU-Net's PlainConvUNet, independent of the SSL3D foundation model.
 
-    input ─► [level 0] ───────────────────────────── skip ──► [up 0] ─► 1×1×1 conv ─► logits
-                └─► [level 1] ───────────────── skip ──► [up 1] ─┘
-                       └─► ...  ─► [level L-1] (bottleneck) ─┘
+Input to output:
+    1. downsample by stride = 2 using a 3x3x3 convolution, double the channels
+    2. instance normalisation
+    3. LeakyReLU 
+    ...
+    4. get to the bottleneck
+    5. upsample by transposed convolution
+    6. concatenate with the skip connection from the encoder
+    7. repeat 2-6 until the full resolution is reached
+    8. final 1x1x1 convolution to the class logits at input resolution
 
-Encoder level i:  2 × (3×3×3 conv → InstanceNorm → LeakyReLU); the first conv
-                  has stride 2 for i > 0 (downsampling by 2).
-Decoder level i:  transposed conv (kernel = stride = 2) from level i+1 to the
-                  channels of level i → concatenate with the encoder skip →
-                  2 × (3×3×3 conv → InstanceNorm → LeakyReLU).
-Output:           1×1×1 conv to the class logits, at input resolution.
-
-With the default channels (32, 64, 128, 256, 320), the input size must be a
-multiple of 2**4 = 16 along each axis.
+With the default channels (32, 64, 128, 256, 320), the input size must be a multiple of 2**4 = 16 along each axis.
 """
 
 from __future__ import annotations
@@ -29,7 +28,7 @@ DEFAULT_CHANNELS: tuple[int, ...] = (32, 64, 128, 256, 320)
 
 
 class ConvBlock(nn.Sequential):
-    """3×3×3 convolution → instance normalisation → LeakyReLU."""
+    """3x3x3 convolution → instance normalisation → LeakyReLU"""
 
     def __init__(self, in_channels: int, out_channels: int, stride: int = 1) -> None:
         super().__init__(
@@ -49,24 +48,23 @@ class ConvBlock(nn.Sequential):
 def conv_stack(
     in_channels: int, out_channels: int, n_convs: int, stride: int = 1
 ) -> nn.Sequential:
-    """``n_convs`` ConvBlocks; only the first one may downsample."""
+    """only the first one can downsample"""
     blocks = [ConvBlock(in_channels, out_channels, stride)]
     blocks += [ConvBlock(out_channels, out_channels) for _ in range(n_convs - 1)]
     return nn.Sequential(*blocks)
 
 
 class ClassicUNet(nn.Module):
-    """Plain 3D U-Net.
+    """Plain 3D U-Net
 
     Args:
-        in_channels: Input channels (1: T2-weighted MRI).
-        num_classes: Output classes including background (8 for FeTA).
-        channels: Feature channels per level, shallowest first.
-        n_convs_per_level: Conv blocks per encoder and decoder level.
+        in_channels: Input channels (1 for FeTA)
+        num_classes: Output classes including background (8 for FeTA)
+        channels: Feature channels per level, shallowest first
+        n_convs_per_level: Conv blocks per encoder and decoder level
 
     Forward:
         (B, in_channels, D, H, W) -> (B, num_classes, D, H, W) logits,
-        with D, H, W multiples of ``self.size_divisor``.
     """
 
     def __init__(
@@ -108,9 +106,7 @@ class ClassicUNet(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if any(size % self.size_divisor for size in x.shape[2:]):
-            raise ValueError(
-                f"Input size {tuple(x.shape[2:])} must be a multiple of {self.size_divisor}"
-            )
+            raise ValueError(f"Input size {tuple(x.shape[2:])} must be a multiple of {self.size_divisor}")
 
         skips = []
         for level in self.encoder:

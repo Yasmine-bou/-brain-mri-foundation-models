@@ -1,17 +1,11 @@
-"""Train a classic 3D U-Net from scratch on FeTA (or BOBs) preprocessed volumes.
+"""Train a classic 3D U-Net from scratch on FeTA (or BOBs) preprocessed volumes
 
 This is the baseline segmentation model: a plain 3D U-Net
 (``src/models/classic_unet.py``), randomly initialised and fully trained,
-without any pretrained weights.
+without any pretrained weights. It is trained with nnU-Net's standard 3D augmentation
 
-Training uses random patches (foreground-oversampled), nnU-Net's default
-augmentation (the same as SSL3D fine-tuning; src/training/nnunet_augmentation.py),
-cross-entropy + soft Dice (label -1 trained as background, as in nnU-Net)
-and a poly learning-rate schedule. The defaults follow the team recipe in ``configs/experiments.yaml``
-(160³ patches, batch size 1, AdamW at 1e-4), so that every model compared is
-trained the same way. Every ``--val-every`` epochs the full validation volumes are
-predicted with a sliding window and the checkpoint with the best mean Dice
-is kept. Use ``scripts/training/evaluate_unet.py`` for the test set.
+Training uses random patches, nnU-Net's default augmentation and a poly learning-rate schedule. 
+(160³ patches, batch size 1, AdamW at 1e-4).
 
 Run from the repository root, on a GPU node:
     python -m scripts.training.train_unet --run-name feta_unet_seed0
@@ -129,7 +123,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def build_model(config: dict) -> ClassicUNet:
-    """Rebuild the U-Net from a run configuration (also used by evaluate_unet)."""
+    """Rebuild the U-Net from a run configuration"""
     return ClassicUNet(
         in_channels=1,
         num_classes=NUM_CLASSES,
@@ -177,7 +171,7 @@ def poly_lr(base_lr: float, iteration: int, total: int, exponent: float = 0.9) -
 
 @torch.no_grad()
 def validate(model, val_set, args) -> float:
-    """Mean Dice over validation volumes (foreground classes, no HD95)."""
+    """Mean Dice over validation volumes"""
     patch = (args.patch_size,) * 3
     scores = []
     for i in range(len(val_set)):
@@ -207,7 +201,7 @@ def main(argv: list[str] | None = None) -> None:
     device = torch.device(args.device)
     amp = (not args.no_amp) and device.type == "cuda"
 
-    # ------------------------------------------------------------- data
+    #  data
     train_set = SSL3DDataset(
         args.preprocessed_root,
         args.dataset,
@@ -227,7 +221,7 @@ def main(argv: list[str] | None = None) -> None:
         train_set = Subset(train_set, chosen)
         case_ids = [case_ids[i] for i in chosen]
 
-    # nnU-Net's training augmentation, applied per sample in the workers.
+    # nnU-Net's training augmentation, applied per sample in the workers
     use_mask_for_norm = use_mask_for_norm_from_plans(
         args.preprocessed_root, DATASET_IDS[args.dataset]
     )
@@ -264,7 +258,7 @@ def main(argv: list[str] | None = None) -> None:
     if overlap:
         raise RuntimeError(f"Train/validation leakage detected: {sorted(overlap)}")
 
-    # ------------------------------------------------------------- model
+    # model
     model = build_model(vars(args)).to(device)
     optimizer = make_optimizer(model, args)
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
@@ -300,7 +294,7 @@ def main(argv: list[str] | None = None) -> None:
                 ["epoch", "train_loss", "lr", "val_mean_dice", "epoch_seconds"]
             )
 
-    # ------------------------------------------------------------- training
+    # training
     model.train()
     for epoch in range(start_epoch, args.epochs):
         start = time.time()
@@ -313,10 +307,6 @@ def main(argv: list[str] | None = None) -> None:
 
             image = batch["image"].to(device, non_blocking=True)
             mask = batch["mask"].to(device, non_blocking=True)
-            # Label -1 (outside the image signal, padding) is background.
-            # The nnU-Net transforms already map it to 0; this guards against
-            # it ever being ignored, which lets the network predict tissue in
-            # more than half of each volume.
             mask = mask.clamp(min=0)
 
             optimizer.zero_grad(set_to_none=True)

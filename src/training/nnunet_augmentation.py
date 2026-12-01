@@ -7,15 +7,16 @@ the same way, we call that exact pipeline
 It is available inside the nnSSL container (nnunetv2 + batchgeneratorsv2).
 
 With the default 3D settings it applies, per patch:
-    spatial: rotation ±30° (p 0.2), scaling 0.7–1.4 (p 0.2)
-    Gaussian noise (p 0.1), Gaussian blur (p 0.2)
-    brightness ×0.75–1.25 (p 0.15), contrast (p 0.15)
-    low-resolution simulation (p 0.25), gamma (p 0.1 inverted, p 0.3)
-    mirroring along all three axes
-    label -1 -> 0 (background)
-
-The transforms run on the CPU, one sample at a time, inside the DataLoader
-workers (as in nnU-Net).
+    - spatial: rotation ±30° (prob = 0.2)
+    - scaling 0.7-1.4 (p = 0.2)
+    - Gaussian noise (p = 0.1)
+    - Gaussian blur (p = 0.2)
+    - brightness x0.75-1.25 (p = 0.15)
+    - contrast (p = 0.15)
+    - low-resolution simulation (p = 0.25)
+    - gamma (p = 0.1 inverted, p = 0.3)
+    - mirroring along all three axes
+    - label -1 -> 0 (background)
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
-# nnU-Net's 3D defaults (configure_rotation_dummyDA_mirroring_and_inital_patch_size).
+# nnU-Net's 3D defaults (configure_rotation_dummyDA_mirroring_and_inital_patch_size)
 ROTATION_3D = (-30.0 / 360 * 2 * math.pi, 30.0 / 360 * 2 * math.pi)
 MIRROR_AXES_3D = (0, 1, 2)
 
@@ -52,7 +53,7 @@ def nnunet_training_transforms(
     num_classes: int,
     use_mask_for_norm: list[bool],
 ):
-    """nnU-Net's training augmentation pipeline for 3D patches (no deep supervision)."""
+    """nnU-Net's training augmentation pipeline for 3D patches."""
     from nnunetv2.training.nnUNetTrainer.nnUNetTrainer import nnUNetTrainer
 
     wanted = dict(
@@ -67,7 +68,7 @@ def nnunet_training_transforms(
         regions=None,
         ignore_label=None,
     )
-    # Fail loudly if the installed nnU-Net expects arguments we do not set.
+    # Fail loudly if the installed nnU-Net expects arguments we do not set
     parameters = inspect.signature(nnUNetTrainer.get_training_transforms).parameters
     missing = [
         name
