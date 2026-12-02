@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import time
 from pathlib import Path
 
@@ -30,6 +31,7 @@ from scripts.training.train_unet import (
     validate,
 )
 from src.datasets.ssl3d_dataset import DATASET_IDS, SSL3DDataset
+from src.datasets.subset_manifest import load_manifest
 from src.models.finetune_encoder_decoder import FinetuneEncoderDecoder
 from src.models.frozen_encoder_decoder import DEFAULT_CHECKPOINT
 from src.training.losses import DiceCELoss
@@ -51,6 +53,7 @@ def parse_args():
         default=ROOT / "data/nnUNet_preprocessed",
     )
     p.add_argument("--dataset", choices=["feta", "bobs"], default="feta")
+    p.add_argument("--subset-manifest", type=Path)
     p.add_argument("--num-train-subjects", type=int, default=None)
     p.add_argument("--subset-seed", type=int, default=0)
 
@@ -146,7 +149,11 @@ def main():
     args = parse_args()
 
     run_dir = args.output_dir / args.run_name
-    run_dir.mkdir(parents=True, exist_ok=True)
+    if args.subset_manifest and (args.num_train_subjects is not None or args.resume):
+        raise ValueError(
+            "Manifest runs require a fresh run and no --num-train-subjects"
+        )
+    run_dir.mkdir(parents=True, exist_ok=args.subset_manifest is None)
 
     set_seed(args.seed)
 
@@ -166,7 +173,12 @@ def main():
 
     case_ids = [p.name.removesuffix(".b2nd") for p in train_set.images]
 
-    if args.num_train_subjects is not None:
+    manifest = None
+    if args.subset_manifest:
+        manifest, chosen = load_manifest(args.subset_manifest, args.dataset, case_ids)
+        train_set = Subset(train_set, chosen)
+        case_ids = [case_ids[i] for i in chosen]
+    elif args.num_train_subjects is not None:
         n = args.num_train_subjects
 
         if not 1 <= n <= len(train_set):
@@ -271,7 +283,8 @@ def main():
         **{k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
         "model": "ssl3d_full_finetune",
         "train_case_ids": case_ids,
-        "git_commit": git_commit(),
+        "training_subset": manifest,
+        "git_commit": os.getenv("LABEL_TRAIN_COMMIT") or git_commit(),
         "encoder_parameters": n_encoder,
         "decoder_parameters": n_decoder,
     }

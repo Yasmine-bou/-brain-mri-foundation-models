@@ -4,7 +4,7 @@ This is the baseline segmentation model: a plain 3D U-Net
 (``src/models/classic_unet.py``), randomly initialised and fully trained,
 without any pretrained weights. It is trained with nnU-Net's standard 3D augmentation
 
-Training uses random patches, nnU-Net's default augmentation and a poly learning-rate schedule. 
+Training uses random patches, nnU-Net's default augmentation and a poly learning-rate schedule.
 (160³ patches, batch size 1, AdamW at 1e-4).
 
 Run from the repository root, on a GPU node:
@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import random
 import subprocess
 import time
@@ -32,15 +33,16 @@ import torch
 from torch.utils.data import DataLoader, RandomSampler, Subset
 
 from src.datasets.ssl3d_dataset import DATASET_IDS, SSL3DDataset
+from src.datasets.subset_manifest import load_manifest
 from src.models.classic_unet import DEFAULT_CHANNELS, ClassicUNet, count_parameters
 from src.training.inference import evaluate_prediction, predict_segmentation
+from src.training.losses import DiceCELoss
 from src.training.nnunet_augmentation import (
     NnUNetAugmentedDataset,
     nnunet_training_transforms,
     seed_worker,
     use_mask_for_norm_from_plans,
 )
-from src.training.losses import DiceCELoss
 
 ROOT = Path(__file__).resolve().parents[2]
 NUM_CLASSES = 8
@@ -57,6 +59,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--preprocessed-root", type=Path, default=ROOT / "data/nnUNet_preprocessed"
     )
     p.add_argument("--dataset", choices=["feta", "bobs"], default="feta")
+    p.add_argument("--subset-manifest", type=Path)
     p.add_argument(
         "--num-train-subjects",
         type=int,
@@ -196,7 +199,11 @@ def validate(model, val_set, args) -> float:
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     run_dir = args.output_dir / args.run_name
-    run_dir.mkdir(parents=True, exist_ok=True)
+    if args.subset_manifest and (args.num_train_subjects is not None or args.resume):
+        raise ValueError(
+            "Manifest runs require a fresh run and no --num-train-subjects"
+        )
+    run_dir.mkdir(parents=True, exist_ok=args.subset_manifest is None)
     set_seed(args.seed)
     device = torch.device(args.device)
     amp = (not args.no_amp) and device.type == "cuda"
@@ -211,7 +218,12 @@ def main(argv: list[str] | None = None) -> None:
         foreground_probability=args.foreground_prob,
     )
     case_ids = [p.name[: -len(".b2nd")] for p in train_set.images]
-    if args.num_train_subjects is not None:
+    manifest = None
+    if args.subset_manifest:
+        manifest, chosen = load_manifest(args.subset_manifest, args.dataset, case_ids)
+        train_set = Subset(train_set, chosen)
+        case_ids = [case_ids[i] for i in chosen]
+    elif args.num_train_subjects is not None:
         if not 1 <= args.num_train_subjects <= len(train_set):
             raise ValueError(f"--num-train-subjects must be in [1, {len(train_set)}]")
         rng = np.random.default_rng(args.subset_seed)
@@ -278,7 +290,8 @@ def main(argv: list[str] | None = None) -> None:
     config = {
         **{k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
         "train_case_ids": case_ids,
-        "git_commit": git_commit(),
+        "training_subset": manifest,
+        "git_commit": os.getenv("LABEL_TRAIN_COMMIT") or git_commit(),
         "parameters": count_parameters(model),
     }
     (run_dir / "config.json").write_text(json.dumps(config, indent=2))

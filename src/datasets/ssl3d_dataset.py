@@ -53,7 +53,6 @@ Sampling strategy:
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 from typing import Literal
 
@@ -62,6 +61,7 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
+from src.datasets.subset_manifest import participant_id
 
 # ---------------------------------------------------------------------
 # Dataset configuration
@@ -93,16 +93,6 @@ EXPECTED_CASES = {
     "feta": {"train": 48, "val": 16, "test": 16},
     "bobs": {"train": 42, "val": 15, "test": 14},
 }
-
-
-def _participant_id(case_id: str) -> str:
-    """Read a BOBs participant ID from a session-level case name."""
-    match = re.match(r"^(sub-[A-Za-z0-9]+)(?:_|$)", case_id)
-    if match is None:
-        raise ValueError(
-            f"Cannot extract BOBs participant ID from case name: {case_id}"
-        )
-    return match.group(1)
 
 
 # ---------------------------------------------------------------------
@@ -349,7 +339,7 @@ class SSL3DDataset(Dataset):
             def case_id_to_subject(case_id):
                 return case_id
         else:
-            case_id_to_subject = _participant_id
+            case_id_to_subject = participant_id
 
         # A preprocessing folder may contain extra cases from an older run.
         # They must NEVER enter the requested experimental split.
