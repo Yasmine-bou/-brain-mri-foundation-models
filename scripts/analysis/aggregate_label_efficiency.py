@@ -81,6 +81,7 @@ def summarise(runs: list[dict]) -> list[dict]:
 
 
 def print_table(rows: list[dict], split: str) -> None:
+    """Print one line per n: mean Dice +- std over seeds of each encoder, and the per-seed gap."""
     print(
         f"Mean Dice (foreground classes) on the {split} split, mean +- std over seeds"
     )
@@ -101,6 +102,7 @@ def print_table(rows: list[dict], split: str) -> None:
 
 
 def write_csv(rows: list[dict], path: Path) -> None:
+    """Write one CSV row per (n, encoder): Dice and HD95 mean and std, and the number of seeds."""
     with path.open("w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(
@@ -129,6 +131,11 @@ def write_csv(rows: list[dict], path: Path) -> None:
 
 
 def plot(rows: list[dict], path: Path) -> None:
+    """Plot mean Dice against the number of labelled subjects (log axis), one curve per encoder.
+
+    The error bars are the standard deviation over seeds. matplotlib is imported
+    here so that the table and the CSV work without it.
+    """
     import matplotlib
 
     matplotlib.use("Agg")
@@ -152,6 +159,7 @@ def plot(rows: list[dict], path: Path) -> None:
 
 
 def main() -> None:
+    """Summarise the runs of one split and write the table, the CSV and the figure."""
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
