@@ -17,7 +17,13 @@ def main():
 
     from src.datasets.ssl3d_dataset import SSL3DDataset
 
-    train = SSL3DDataset(args.preprocessed_root, args.dataset, "train", patch_size=None)
+    train = SSL3DDataset(
+        args.preprocessed_root,
+        args.dataset,
+        "train",
+        patch_size=None,
+        sampling="center",
+    )
     case_ids = [path.name.removesuffix(".b2nd") for path in train.images]
     manifests = list(nested_manifests(args.dataset, case_ids, args.seed))
     args.out_dir.mkdir(parents=True, exist_ok=True)
