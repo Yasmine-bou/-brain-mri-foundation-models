@@ -50,6 +50,7 @@ venv/
 # Predicted label maps are derived from FeTA data (data-use agreement): keep them local
 /outputs/unet/*/predictions_*/
 /logs/
+/results/run_analysis/
 *.ckpt
 
 # ============================================================

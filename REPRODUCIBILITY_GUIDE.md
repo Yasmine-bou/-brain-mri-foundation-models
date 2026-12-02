@@ -1,5 +1,29 @@
 # Reproducing the Brain MRI Encoder Tests
 
+## Analyze completed runs from Izar
+
+Copy each run's `config.json`, `metrics.csv`, and available
+`eval_{val,test}_{cases.csv,summary.json}` files into the matching local
+`outputs/<model>/<run_name>/` directory. Keep the original directory name.
+Keep checkpoints, predictions, and MRI data on authorized storage. Share
+case-level artifacts only if the dataset terms allow it. Review configs for
+personal paths before sharing. New run directories are ignored by Git by default.
+
+From the repository root:
+
+```bash
+python -m scripts.analysis.analyze_runs outputs/unet/feta_unet_nnaug_seed0
+```
+
+Add more run directories as positional arguments once copied. This writes
+per-run and per-split metrics, case rankings from lowest mean Dice upward,
+and PDF training and per-class plots under `results/run_analysis/`.
+Use `--no-plots` for CSV-only analysis. The table reports standard
+deviation across cases per run and counts NaN and infinite values
+separately. HD95 plots use finite distances. Use a fresh `--out-dir` when
+analyzing a different set of inputs. A run with only `results.json` needs
+its per-case CSV to produce case statistics and rankings.
+
 This guide explains how to run the current FeTA and BOBs frozen-encoder checks. It does **not** reproduce segmentation training or final evaluation yet.
 
 ## 1. What you need
