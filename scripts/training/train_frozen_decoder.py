@@ -66,6 +66,7 @@ from src.training.nnunet_augmentation import (
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Read the command line (``argv=None`` uses ``sys.argv``) and check the patch size."""
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -186,6 +187,17 @@ def final_evaluation(
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Train and evaluate one run; everything is written to ``--output-dir/<run-name>/``.
+
+    Steps: build the training subset and the validation set (stop if a subject is
+    in both), build the frozen-encoder model, optionally resume from ``last.pt``,
+    train for ``--epochs`` epochs while validating every ``--val-every`` epochs
+    (the best decoder is kept in ``best.pt``), check that the encoder weights did
+    not change, then score ``best.pt`` on ``--final-split`` and write ``results.json``.
+
+    With ``--resume`` on a finished run the training loop is skipped, so only the
+    final evaluation runs: this is how ``best.pt`` is scored on the test split.
+    """
     args = parse_args(argv)
     run_dir = args.output_dir / args.run_name
     run_dir.mkdir(parents=True, exist_ok=True)
