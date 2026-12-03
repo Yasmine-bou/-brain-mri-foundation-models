@@ -1,0 +1,9 @@
+dataset,regime,model,model_description,target_cases,actual_train_cases,test_cases,mean_dice,std_dice,validation_mean_dice,validation_std_dice,source,paired_mean_D_minus_A,paired_std_D_minus_A
+bobs,full,A,U-Net from scratch,42,42,14,0.8820521461339931,0.011960259616973555,,,results\raw\full_data\bobs\A\eval_test_summary.json,,
+bobs,full,B,Random frozen encoder + decoder,42,42,14,0.8602059443313219,0.014484560193254873,0.8622226906095267,0.015541113285981548,results\raw\full_data\bobs\B\eval_test_summary.json,,
+bobs,full,C,SSL3D frozen encoder + decoder,42,42,14,0.8702641543559279,0.012414813934908843,0.8716347613458076,0.013145502935255408,results\raw\full_data\bobs\C\eval_test_summary.json,,
+bobs,full,D,SSL3D fully fine-tuned,42,42,14,0.8839900571525691,0.011535778732656233,,,results\raw\full_data\bobs\D\eval_test_summary.json,0.0019379110185759965,0.0029265603881934122
+feta,full,A,U-Net from scratch,48,48,16,0.8248723163792595,0.08970104836323052,,,results\raw\full_data\feta\A\eval_test_summary.json,,
+feta,full,B,Random frozen encoder + decoder,48,48,16,0.8039749429175331,0.09909269790034317,,,results\raw\full_data\feta\B\eval_test_summary.json,,
+feta,full,C,SSL3D frozen encoder + decoder,48,48,16,0.810581683298569,0.0941793519064006,,,results\raw\full_data\feta\C\eval_test_summary.json,,
+feta,full,D,SSL3D fully fine-tuned,48,48,16,0.8299275719593343,0.08092104576427779,,,results\raw\full_data\feta\D\eval_test_summary.json,0.0050552555800748855,0.012351899219315763

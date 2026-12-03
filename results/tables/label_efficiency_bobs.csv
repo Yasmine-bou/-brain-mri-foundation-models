@@ -1,0 +1,11 @@
+dataset,regime,model,model_description,target_cases,actual_train_cases,test_cases,mean_dice,std_dice,validation_mean_dice,validation_std_dice,source,paired_mean_D_minus_A,paired_std_D_minus_A
+bobs,low,A,U-Net from scratch,5,5,14,0.8671167988066673,0.011074628404914652,0.8667251542301684,0.010859956453722744,results\raw\label_efficiency\bobs\A_5_seed0\eval_test_summary.json,,
+bobs,low,D,SSL3D fully fine-tuned,5,5,14,0.8729231397906448,0.011024532588965436,0.8698521843528452,0.010628304050394015,results\raw\label_efficiency\bobs\D_5_seed0\eval_test_summary.json,0.005806340983977524,0.006148098399687887
+bobs,low,A,U-Net from scratch,10,10,14,0.8748226943209586,0.01127468866911816,0.8729361073073,0.011923375029534404,results\raw\label_efficiency\bobs\A_10_seed0\eval_test_summary.json,,
+bobs,low,D,SSL3D fully fine-tuned,10,10,14,0.8778354841585791,0.011103777534120654,0.8762658098994847,0.012192374620718167,results\raw\label_efficiency\bobs\D_10_seed0\eval_test_summary.json,0.0030127898376205364,0.006023866684790753
+bobs,low,A,U-Net from scratch,15,15,14,0.8783074573592574,0.009024116165434139,0.8765973788442282,0.01332673347059774,results\raw\label_efficiency\bobs\A_15_seed0\eval_test_summary.json,,
+bobs,low,D,SSL3D fully fine-tuned,15,15,14,0.8822931367165039,0.01069577392363942,0.8797839627983746,0.013616320695747879,results\raw\label_efficiency\bobs\D_15_seed0\eval_test_summary.json,0.0039856793572467675,0.004980110934718985
+bobs,low,A,U-Net from scratch,20,20,14,0.8784192748740366,0.01075891309201825,0.878388408054001,0.013336328258698727,results\raw\label_efficiency\bobs\A_20_seed0\eval_test_summary.json,,
+bobs,low,D,SSL3D fully fine-tuned,20,20,14,0.881651463430066,0.01102921768142136,0.8809512864827309,0.0134936808018997,results\raw\label_efficiency\bobs\D_20_seed0\eval_test_summary.json,0.0032321885560293822,0.005674509933198484
+bobs,low,A,U-Net from scratch,30,30,14,0.8798671733390746,0.011378931265537712,0.8802672498995645,0.01407823154804117,results\raw\label_efficiency\bobs\A_30_seed0\eval_test_summary.json,,
+bobs,low,D,SSL3D fully fine-tuned,30,30,14,0.8821462693005807,0.012927466836901077,0.8824792764443821,0.014900134593653426,results\raw\label_efficiency\bobs\D_30_seed0\eval_test_summary.json,0.0022790959615060264,0.004551198684008574
