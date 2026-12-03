@@ -13,9 +13,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import torch
-from torch import nn
-
 from nnunetv2.utilities.get_network_via_name import get_network_from_name
+from torch import nn
 
 from src.models.frozen_encoder import EncoderMode, make_frozen_encoder
 
@@ -24,6 +23,19 @@ DEFAULT_CHECKPOINT = (
     "/opt/nnunet_resources/models/BaseMAETrainerExtendedHealth__nnsslPlans__onemmiso"
     "/fold_all/checkpoint_best.pth"
 )
+
+
+def build_resencl_decoder(num_classes: int, decoder_seed: int) -> nn.Module:
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(decoder_seed)
+        network = get_network_from_name(
+            arch_class_name="ResEncL",
+            input_channels=1,
+            output_channels=num_classes,
+            allow_init=True,
+            deep_supervision=False,
+        )
+    return network.decoder
 
 
 class FrozenEncoderDecoder(nn.Module):
@@ -56,21 +68,11 @@ class FrozenEncoderDecoder(nn.Module):
         )
 
         # Build the decoder from its own seed without touching the global RNG.
-        with torch.random.fork_rng(devices=[]):
-            torch.manual_seed(decoder_seed)
-            network = get_network_from_name(
-                arch_class_name="ResEncL",
-                input_channels=1,
-                output_channels=num_classes,
-                allow_init=True,
-                deep_supervision=False,
-            )
-        self.decoder = network.decoder
+        self.decoder = build_resencl_decoder(num_classes, decoder_seed)
         # Share the frozen encoder with the decoder instead of keeping a second copy.
         self.decoder.encoder = self.encoder
-        del network
 
-    def train(self, mode: bool = True) -> "FrozenEncoderDecoder":
+    def train(self, mode: bool = True) -> FrozenEncoderDecoder:
         """Switch train/eval mode; the encoder always stays in eval mode."""
         super().train(mode)
         self.encoder.eval()

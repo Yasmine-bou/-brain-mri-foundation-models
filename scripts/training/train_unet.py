@@ -1,14 +1,14 @@
-"""Train a classic 3D U-Net from scratch on FeTA (or BOBs) preprocessed volumes
+"""Train Model A from scratch on FeTA or BOBs preprocessed volumes.
 
-This is the baseline segmentation model: a plain 3D U-Net
-(``src/models/classic_unet.py``), randomly initialised and fully trained,
-without any pretrained weights. It is trained with nnU-Net's standard 3D augmentation
+Model A uses a plain convolutional encoder and the shared ResEncL decoder.
+Both are randomly initialised and trained with nnU-Net's standard 3D augmentation.
+Use --decoder classic to train the original Classic U-Net.
 
 Training uses random patches, nnU-Net's default augmentation and a poly learning-rate schedule.
 (160³ patches, batch size 1, AdamW at 1e-4).
 
 Run from the repository root, on a GPU node:
-    python -m scripts.training.train_unet --run-name feta_unet_seed0
+    python -m scripts.training.train_unet --run-name feta_unet_resencl_decoder_seed0
 
 Outputs (in --output-dir/<run-name>/):
     config.json      all arguments, the training case IDs and the code version
@@ -72,6 +72,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
     # Model
     p.add_argument(
+        "--decoder",
+        choices=["resencl", "classic"],
+        help="Shared ResEncL decoder (Model A) or original Classic U-Net decoder.",
+    )
+    p.add_argument(
         "--channels",
         type=int,
         nargs="+",
@@ -115,18 +120,37 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
 
     args = p.parse_args(argv)
-    divisor = 2 ** (len(args.channels) - 1)
-    if args.patch_size % divisor:
+    if args.decoder is None:
+        args.decoder = "resencl"
+        config_path = args.output_dir / args.run_name / "config.json"
+        if args.resume and config_path.is_file():
+            args.decoder = json.loads(config_path.read_text()).get("decoder", "classic")
+    levels = len(args.channels)
+    if args.decoder == "resencl":
+        if tuple(args.channels) != DEFAULT_CHANNELS:
+            p.error("--decoder resencl requires the default --channels")
+        levels += 1
+    divisor = 2 ** (levels - 1)
+    if args.patch_size <= 0 or args.patch_size % divisor:
         p.error(
-            f"--patch-size must be a multiple of {divisor} for {len(args.channels)} levels"
+            f"--patch-size must be a positive multiple of {divisor} for {levels} levels"
         )
     if args.lr is None:
         args.lr = 1e-2 if args.optimizer == "sgd" else 1e-4
     return args
 
 
-def build_model(config: dict) -> ClassicUNet:
+def build_model(config: dict) -> torch.nn.Module:
     """Rebuild the U-Net from a run configuration"""
+    if config.get("decoder", "classic") == "resencl":
+        from src.models.plain_encoder_resencl_decoder import PlainEncoderResEncLDecoder
+
+        return PlainEncoderResEncLDecoder(
+            num_classes=NUM_CLASSES,
+            n_convs_per_level=config["convs_per_level"],
+            decoder_seed=config["seed"],
+        )
+
     return ClassicUNet(
         in_channels=1,
         num_classes=NUM_CLASSES,

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Slurm batch job: train the classic 3D U-Net baseline on one Izar GPU.
+# Slurm batch job: train Model A on one Izar GPU.
 #
 # Submit from the repository root on Izar (create the log folder once):
 #     mkdir -p logs
@@ -25,7 +25,7 @@
 set -euo pipefail
 
 CONTAINER="${CONTAINER:-$HOME/containers/ssl3d_nnunet.sif}"
-RUN_NAME="${RUN_NAME:-feta_unet_seed0}"
+RUN_NAME="${RUN_NAME:-feta_unet_resencl_decoder_seed0}"
 
 echo "Job $SLURM_JOB_ID on $(hostname), started $(date)"
 echo "Run name: $RUN_NAME   extra arguments: $*"

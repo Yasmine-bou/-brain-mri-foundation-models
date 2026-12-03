@@ -6,7 +6,7 @@ nnU-Net's PlainConvUNet, independent of the SSL3D foundation model.
 Input to output:
     1. downsample by stride = 2 using a 3x3x3 convolution, double the channels
     2. instance normalisation
-    3. LeakyReLU 
+    3. LeakyReLU
     ...
     4. get to the bottleneck
     5. upsample by transposed convolution
@@ -54,6 +54,23 @@ def conv_stack(
     return nn.Sequential(*blocks)
 
 
+def build_plain_encoder(
+    in_channels: int, channels: Sequence[int], n_convs_per_level: int
+) -> nn.ModuleList:
+    if len(channels) < 2:
+        raise ValueError("Need at least two levels")
+    if n_convs_per_level < 1:
+        raise ValueError("n_convs_per_level must be at least 1")
+
+    stages = nn.ModuleList()
+    previous = in_channels
+    for level, width in enumerate(channels):
+        stride = 1 if level == 0 else 2
+        stages.append(conv_stack(previous, width, n_convs_per_level, stride))
+        previous = width
+    return stages
+
+
 class ClassicUNet(nn.Module):
     """Plain 3D U-Net
 
@@ -75,21 +92,13 @@ class ClassicUNet(nn.Module):
         n_convs_per_level: int = 2,
     ) -> None:
         super().__init__()
-        if len(channels) < 2:
-            raise ValueError("Need at least two levels")
-        if n_convs_per_level < 1:
-            raise ValueError("n_convs_per_level must be at least 1")
-
         self.channels = tuple(channels)
         self.size_divisor = 2 ** (len(channels) - 1)
 
         # Encoder: level 0 at full resolution, each next level halves it.
-        self.encoder = nn.ModuleList()
-        previous = in_channels
-        for level, width in enumerate(self.channels):
-            stride = 1 if level == 0 else 2
-            self.encoder.append(conv_stack(previous, width, n_convs_per_level, stride))
-            previous = width
+        self.encoder = build_plain_encoder(
+            in_channels, self.channels, n_convs_per_level
+        )
 
         # Decoder: one block per level except the bottleneck, deepest first.
         self.upsample = nn.ModuleList()
@@ -106,7 +115,9 @@ class ClassicUNet(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if any(size % self.size_divisor for size in x.shape[2:]):
-            raise ValueError(f"Input size {tuple(x.shape[2:])} must be a multiple of {self.size_divisor}")
+            raise ValueError(
+                f"Input size {tuple(x.shape[2:])} must be a multiple of {self.size_divisor}"
+            )
 
         skips = []
         for level in self.encoder:
