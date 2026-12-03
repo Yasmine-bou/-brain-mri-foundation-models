@@ -63,6 +63,8 @@ def predict_logits(
             ``size_divisor`` (16 for the default classic U-Net).
         num_classes: K.
         overlap: Fraction of overlap between neighbouring windows.
+        device: Inference device; the model must already be placed on it.
+        use_amp: Enable mixed precision on CUDA.
 
     Returns:
         (K, D, H, W) float32 logits on CPU.

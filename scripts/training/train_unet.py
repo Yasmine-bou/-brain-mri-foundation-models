@@ -4,11 +4,11 @@ Model A uses a plain convolutional encoder and the shared ResEncL decoder.
 Both are randomly initialised and trained with nnU-Net's standard 3D augmentation.
 Use --decoder classic to train the original Classic U-Net.
 
-Training uses random patches, nnU-Net's default augmentation and a poly learning-rate schedule.
-(160³ patches, batch size 1, AdamW at 1e-4).
+Training uses foreground-oversampled patches, nnU-Net augmentation and a
+polynomial learning-rate schedule. Use patch edge 128 for FeTA and 160 for BOBs.
 
 Run from the repository root, on a GPU node:
-    python -m scripts.training.train_unet --run-name feta_unet_resencl_decoder_seed0
+    python -m scripts.training.train_unet --dataset feta --patch-size 128 --run-name A
 
 Outputs (in --output-dir/<run-name>/):
     config.json      all arguments, the training case IDs and the code version
@@ -50,6 +50,7 @@ FOREGROUND_LABELS = list(range(1, NUM_CLASSES))
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Read model, data and training options from the command line."""
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -160,6 +161,7 @@ def build_model(config: dict) -> torch.nn.Module:
 
 
 def set_seed(seed: int) -> None:
+    """Seed Python, NumPy and PyTorch before sampling or initialization."""
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -167,6 +169,7 @@ def set_seed(seed: int) -> None:
 
 
 def git_commit() -> str:
+    """Return the source revision recorded in the run configuration."""
     try:
         return subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, stderr=subprocess.DEVNULL
@@ -193,6 +196,7 @@ def make_optimizer(
 
 
 def poly_lr(base_lr: float, iteration: int, total: int, exponent: float = 0.9) -> float:
+    """Decay the initial learning rate as a function of completed iterations."""
     return base_lr * (1 - iteration / total) ** exponent
 
 
@@ -220,14 +224,27 @@ def validate(model, val_set, args) -> float:
     return float(np.mean(scores))
 
 
+def prepare_run_directory(run_dir: Path, resume: bool, *, fresh: bool = False) -> None:
+    """Protect existing artifacts and require a checkpoint for a resumed run."""
+    if resume:
+        if not (run_dir / "last.pt").is_file():
+            raise FileNotFoundError(run_dir / "last.pt")
+        return
+    run_dir.mkdir(parents=True, exist_ok=not fresh)
+    artifacts = ("config.json", "metrics.csv", "best.pt", "last.pt")
+    if any((run_dir / name).exists() for name in artifacts):
+        raise FileExistsError(f"Training outputs already exist in {run_dir}")
+
+
 def main(argv: list[str] | None = None) -> None:
+    """Train Model A and select its checkpoint by validation Dice."""
     args = parse_args(argv)
     run_dir = args.output_dir / args.run_name
     if args.subset_manifest and (args.num_train_subjects is not None or args.resume):
         raise ValueError(
             "Manifest runs require a fresh run and no --num-train-subjects"
         )
-    run_dir.mkdir(parents=True, exist_ok=args.subset_manifest is None)
+    prepare_run_directory(run_dir, args.resume, fresh=args.subset_manifest is not None)
     set_seed(args.seed)
     device = torch.device(args.device)
     amp = (not args.no_amp) and device.type == "cuda"
@@ -303,7 +320,7 @@ def main(argv: list[str] | None = None) -> None:
 
     start_epoch, best_dice = 0, -1.0
     last_path, best_path = run_dir / "last.pt", run_dir / "best.pt"
-    if args.resume and last_path.exists():
+    if args.resume:
         state = torch.load(last_path, map_location=device, weights_only=False)
         model.load_state_dict(state["model"])
         optimizer.load_state_dict(state["optimizer"])

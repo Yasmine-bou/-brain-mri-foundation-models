@@ -1,4 +1,4 @@
-"""Evaluate a trained classic U-Net run on full volumes (test split by default).
+"""Evaluate Model A or a historical Classic U-Net checkpoint on full volumes.
 
 Loads ``best.pt`` of a run created by ``scripts/training/train_unet.py``,
 predicts every volume of the chosen split with a sliding window, and
@@ -6,7 +6,7 @@ computes Dice and HD95 per tissue class in the preprocessed space
 (1 mm isotropic, cropped).
 
 Run from the repository root, inside the nnSSL container on a GPU node:
-    python -m scripts.training.evaluate_unet --run-dir outputs/unet/feta_unet_nnaug_seed0
+    python -m scripts.training.evaluate_unet --run-dir outputs/reproduction/A --split test
 
 Outputs (in the run directory):
     eval_<split>_cases.csv     one row per volume: Dice and HD95 per class
@@ -32,6 +32,7 @@ from src.training.inference import evaluate_prediction, predict_segmentation
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Read the checkpoint, evaluation split and optional inference overrides."""
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -44,7 +45,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Override the data location stored in the run config.",
     )
-    p.add_argument("--overlap", type=float, default=0.5)
+    p.add_argument(
+        "--overlap", type=float, help="Override the saved validation overlap."
+    )
     p.add_argument("--no-hd95", action="store_true", help="Skip HD95 (faster).")
     p.add_argument(
         "--save-predictions",
@@ -56,6 +59,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Load the selected checkpoint, predict full volumes and save metrics."""
     args = parse_args(argv)
     state = torch.load(
         args.run_dir / args.checkpoint_name, map_location="cpu", weights_only=False
@@ -73,6 +77,9 @@ def main(argv: list[str] | None = None) -> None:
     )
     patch = (config["patch_size"],) * 3
     use_amp = not config["no_amp"]
+    overlap = (
+        args.overlap if args.overlap is not None else config.get("val_overlap", 0.5)
+    )
 
     prediction_dir = args.run_dir / f"predictions_{args.split}"
     if args.save_predictions:
@@ -86,7 +93,7 @@ def main(argv: list[str] | None = None) -> None:
             sample["image"],
             patch,
             NUM_CLASSES,
-            args.overlap,
+            overlap,
             args.device,
             use_amp,
         )

@@ -19,6 +19,7 @@ def participant_id(case_id):
 
 
 def group_cases(dataset, case_ids):
+    """Group BOBs sessions by participant and keep each FeTA case separate."""
     groups = defaultdict(list)
     for case_id in sorted(case_ids):
         subject = participant_id(case_id) if dataset == "bobs" else case_id
@@ -27,6 +28,7 @@ def group_cases(dataset, case_ids):
 
 
 def manifest_for(dataset, seed, target, subjects, groups):
+    """Record the selected participants, case IDs and realized budget."""
     cases = sorted(case for subject in subjects for case in groups[subject])
     return {
         "dataset": dataset,
@@ -41,6 +43,7 @@ def manifest_for(dataset, seed, target, subjects, groups):
 
 
 def nested_manifests(dataset, case_ids, seed, targets=TARGETS):
+    """Yield seeded subsets in increasing budget order without dropping earlier cases."""
     groups = group_cases(dataset, case_ids)
     subjects = sorted(groups)
     random.Random(f"{dataset}:{seed}").shuffle(subjects)
@@ -70,6 +73,7 @@ def nested_manifests(dataset, case_ids, seed, targets=TARGETS):
 
 
 def load_manifest(path, dataset, train_case_ids):
+    """Validate a saved manifest and return it with indices into the training inventory."""
     manifest = json.loads(path.read_text(encoding="utf-8"))
     seed = manifest.get("subset_seed")
     target = manifest.get("target_cases")

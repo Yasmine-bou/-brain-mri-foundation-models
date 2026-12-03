@@ -1,0 +1,5 @@
+dataset,role,case_id,pooled_dice
+feta,median,sub-026,0.8604305259159171
+feta,difficult,sub-022,0.597352455301017
+bobs,median,sub-635515_ses-4mo_space-INFANTMNIacpc,0.8741453923098959
+bobs,difficult,sub-710922_ses-7mo_space-INFANTMNIacpc,0.8549375840191593

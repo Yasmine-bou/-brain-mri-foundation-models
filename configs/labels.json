@@ -1,0 +1,13 @@
+{
+  "feta": {
+    "background": 0,
+    "external_csf": 1,
+    "grey_matter": 2,
+    "white_matter": 3,
+    "ventricles": 4,
+    "cerebellum": 5,
+    "deep_grey_matter": 6,
+    "brainstem": 7
+  },
+  "bobs9": {"0": 0, "2": 1, "3": 2, "5": 3, "6": 4, "7": 5, "8": 6, "9": 7}
+}

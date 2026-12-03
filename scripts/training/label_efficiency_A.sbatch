@@ -1,4 +1,5 @@
 #!/bin/bash
+# Train Model A on one saved budget and evaluate its best checkpoint on validation.
 #SBATCH --job-name=label_A
 #SBATCH --nodes=1
 #SBATCH --ntasks=1

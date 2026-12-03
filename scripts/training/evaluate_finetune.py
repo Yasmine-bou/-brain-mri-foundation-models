@@ -27,7 +27,7 @@ from scripts.training.train_unet import (
     set_seed,
 )
 from src.datasets.ssl3d_dataset import SSL3DDataset
-from src.models.finetune_encoder_decoder import FinetuneEncoderDecoder
+from src.models.finetuned_resencl import FinetuneEncoderDecoder
 from src.training.inference import (
     evaluate_prediction,
     predict_segmentation,
@@ -35,6 +35,7 @@ from src.training.inference import (
 
 
 def parse_args():
+    """Read the run directory, evaluation split and portable path overrides."""
     parser = argparse.ArgumentParser(description=__doc__)
 
     parser.add_argument(
@@ -51,6 +52,12 @@ def parse_args():
     parser.add_argument(
         "--save-predictions",
         action="store_true",
+    )
+    parser.add_argument(
+        "--preprocessed-root", type=Path, help="Override the saved data path."
+    )
+    parser.add_argument(
+        "--pretrained-encoder", type=Path, help="Override the saved initializer path."
     )
     parser.add_argument(
         "--device",
@@ -109,6 +116,7 @@ def summarize_metrics(rows, split):
 
 @torch.no_grad()
 def main():
+    """Restore both fine-tuned components and evaluate full volumes."""
     args = parse_args()
 
     run_dir = args.run_dir.resolve()
@@ -133,7 +141,7 @@ def main():
     # -------------------------------------------------- model
 
     model = FinetuneEncoderDecoder(
-        checkpoint_path=config["checkpoint"],
+        checkpoint_path=args.pretrained_encoder or config["checkpoint"],
         num_classes=NUM_CLASSES,
         decoder_seed=int(config["seed"]),
     ).to(device)
@@ -180,7 +188,7 @@ def main():
     # -------------------------------------------------- data
 
     dataset = SSL3DDataset(
-        config["preprocessed_root"],
+        args.preprocessed_root or config["preprocessed_root"],
         config["dataset"],
         args.split,
         patch_size=None,

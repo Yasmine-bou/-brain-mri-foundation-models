@@ -1,4 +1,4 @@
-"""Build report tables and plots from explicitly selected run directories."""
+"""Inspect validation and test metrics from explicitly selected run directories."""
 
 import argparse
 import csv
@@ -14,6 +14,8 @@ def read_csv(path):
 
 
 def write_csv(path, rows):
+    """Write records using the first row's field order."""
+    path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
         writer.writeheader()
@@ -21,6 +23,7 @@ def write_csv(path, rows):
 
 
 def summarize_cases(run, split, rows):
+    """Summarize finite values while retaining counts of undefined metrics."""
     if not rows:
         raise ValueError(f"{run}: empty {split} case CSV")
     case_ids = [row["case_id"] for row in rows]

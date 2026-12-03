@@ -28,7 +28,7 @@ Output structure:
         conversion_manifest.json Source file and split information
 
 Run from the project root:
-    python scripts/preprocessing/convert_bobs_to_nnunet.py --bobs-dir data/BOBs
+    python scripts/preprocessing/convert_bobs_to_nnunet.py --bobs-dir data/bobs/resampled75
 
 Set --bobs-dir to the directory containing the actual sub-* folders.
 
@@ -95,9 +95,7 @@ def convert(bobs_dir: Path, splits_file: Path, output: Path, dry_run: bool = Fal
     identifiers are duplicated, or the destination is non-empty.
     """
 
-    # -------------------------------------------------------------
     # 1. Load splits and locate MRI/mask pairs
-    # -------------------------------------------------------------
 
     # Read the predefined participant groups.
     groups = load_splits(splits_file)
@@ -128,9 +126,7 @@ def convert(bobs_dir: Path, splits_file: Path, output: Path, dry_run: bool = Fal
     cases = []
     seen = set()
 
-    # -------------------------------------------------------------
     # 2. Validate all source cases before writing files
-    # -------------------------------------------------------------
 
     # Validate the WHOLE input before copying any files.
     for split, items in pairs.items():
@@ -157,9 +153,7 @@ def convert(bobs_dir: Path, splits_file: Path, output: Path, dry_run: bool = Fal
         print(f"DRY RUN OK: {len(cases)} valid scan/mask pairs; nothing written.")
         return
 
-    # -------------------------------------------------------------
     # 3. Prepare the nnU-Net output directory
-    # -------------------------------------------------------------
 
     # Protect existing converted data from accidental overwriting.
     if output.exists() and any(output.iterdir()):
@@ -172,9 +166,7 @@ def convert(bobs_dir: Path, splits_file: Path, output: Path, dry_run: bool = Fal
         for folder in names:
             (output / folder).mkdir(parents=True, exist_ok=True)
 
-    # -------------------------------------------------------------
     # 4. Copy MRI volumes and convert segmentation masks
-    # -------------------------------------------------------------
 
     # Track the origin, participant, and split of every converted case.
     manifest = []
@@ -214,11 +206,9 @@ def convert(bobs_dir: Path, splits_file: Path, output: Path, dry_run: bool = Fal
             }
         )
 
-    # -------------------------------------------------------------
     # 5. Generate nnU-Net dataset metadata
-    # -------------------------------------------------------------
 
-    # Numeric placeholders are intentional: anatomical label names were not provided.
+    # BOBs9 source codes are verified; anatomical names for this derivative are unavailable.
     # The target segmentation labels are documented numerically.
     dataset = {
         "channel_names": {"0": "T2w"},
@@ -257,24 +247,25 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
 
-    # Source directory containing the original BOBs dataset.
-    parser.add_argument("--bobs-dir", type=Path, default=PROJECT_ROOT / "data" / "BOBs")
+    parser.add_argument(
+        "--bobs-dir",
+        type=Path,
+        default=PROJECT_ROOT / "data" / "bobs" / "resampled75",
+        help="Directory containing the T2w images and derived BOBs9 masks.",
+    )
 
-    # JSON file containing the predefined participant-level splits.
     parser.add_argument(
         "--splits",
         type=Path,
         default=PROJECT_ROOT / "data" / "splits" / "bobs_splits.json",
     )
 
-    # Destination nnU-Net raw dataset directory.
     parser.add_argument(
         "--output",
         type=Path,
         default=PROJECT_ROOT / "data" / "nnUNet_raw" / "Dataset102_BOBs",
     )
 
-    # Validate inputs without creating output directories or files.
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -283,7 +274,6 @@ def main():
 
     args = parser.parse_args()
 
-    # Execute the conversion using the selected paths and options.
     convert(args.bobs_dir, args.splits, args.output, args.dry_run)
 
 

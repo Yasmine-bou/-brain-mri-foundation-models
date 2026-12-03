@@ -14,6 +14,7 @@ GPU-dependent encoder integration tests run separately on Izar.
 from __future__ import annotations
 
 import argparse
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -34,8 +35,6 @@ DATASET_CONFIG = {
 
 def run(command: list[str], dry_run: bool) -> None:
     """Print a command and execute it, failing immediately on nonzero exit."""
-    import shlex
-
     print("\n$ " + shlex.join(command), flush=True)
     if not dry_run:
         subprocess.run(command, cwd=ROOT, check=True)
@@ -55,6 +54,7 @@ def docker(
     preprocessed: bool = True,
     results: bool = False,
     splits: bool = False,
+    read_only_data: bool = False,
     scripts: list[tuple[Path, str]] | None = None,
     workdir: str | None = None,
 ) -> None:
@@ -63,14 +63,18 @@ def docker(
     volumes = []
     if raw:
         volumes.append(
-            (ROOT / "data/nnUNet_raw", "/opt/nnunet_resources/nnUNet_raw", False)
+            (
+                ROOT / "data/nnUNet_raw",
+                "/opt/nnunet_resources/nnUNet_raw",
+                read_only_data,
+            )
         )
     if preprocessed:
         volumes.append(
             (
                 ROOT / "data/nnUNet_preprocessed",
                 "/opt/nnunet_resources/nnUNet_preprocessed",
-                False,
+                read_only_data,
             )
         )
     if results:
@@ -119,12 +123,31 @@ def convert(dataset: str, args: argparse.Namespace) -> None:
     run(command, args.dry_run)
 
 
-def plan_and_train_preprocess(dataset: str, args: argparse.Namespace) -> None:
+def training_outputs_complete(folder: Path, expected_cases: int) -> bool:
+    """Check for matching image, mask and metadata IDs in the training output."""
+    image_ids = {
+        path.stem
+        for path in folder.glob("*.b2nd")
+        if path.is_file() and not path.name.endswith("_seg.b2nd")
+    }
+    mask_ids = {
+        path.name.removesuffix("_seg.b2nd")
+        for path in folder.glob("*_seg.b2nd")
+        if path.is_file()
+    }
+    metadata_ids = {path.stem for path in folder.glob("*.pkl") if path.is_file()}
+    return len(image_ids) == expected_cases and image_ids == mask_ids == metadata_ids
+
+
+def preprocess_training_split(dataset: str, args: argparse.Namespace) -> None:
     """Create standard plans, then adapt SSL3D plans and preprocess training cases."""
     config = DATASET_CONFIG[dataset]
     processed = ROOT / "data/nnUNet_preprocessed" / config["folder"]
     standard_plans = processed / "nnUNetPlans.json"
-    common = dict(dry_run=args.dry_run, raw=True, results=True)
+    if not args.dry_run:
+        for folder in ("nnUNet_preprocessed", "nnUNet_results"):
+            (ROOT / "data" / folder).mkdir(parents=True, exist_ok=True)
+    common = {"dry_run": args.dry_run, "raw": True, "results": True}
 
     if standard_plans.is_file():
         print(f"SKIP planning: {standard_plans} already exists.", flush=True)
@@ -143,16 +166,7 @@ def plan_and_train_preprocess(dataset: str, args: argparse.Namespace) -> None:
 
     plans = sorted(processed.glob(f"ptPlans__{config['name']}*.json"))
     train_dir = processed / "Spacing__1.00_1.00_1.00___Norm__Z"
-    complete = (
-        train_dir.is_dir()
-        and len(list(train_dir.glob("*_seg.b2nd"))) == config["train"]
-        and len(
-            [p for p in train_dir.glob("*.b2nd") if not p.name.endswith("_seg.b2nd")]
-        )
-        == config["train"]
-        and len(list(train_dir.glob("*.pkl"))) == config["train"]
-    )
-    if len(plans) == 1 and complete:
+    if len(plans) == 1 and training_outputs_complete(train_dir, config["train"]):
         print(
             f"SKIP training preprocessing: {config['train']} triplets and one adapted plans file found."
         )
@@ -207,6 +221,7 @@ def validate(dataset: str, args: argparse.Namespace) -> None:
         dry_run=args.dry_run,
         raw=(dataset == "bobs"),
         splits=(dataset == "feta"),
+        read_only_data=True,
         scripts=[file],
     )
 
@@ -234,11 +249,24 @@ def test_dataset(args: argparse.Namespace) -> None:
 def main() -> None:
     """Parse CLI options and orchestrate an existing, non-destructive pipeline."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("prepare", "validate", "test"))
+    parser.add_argument(
+        "action",
+        choices=("prepare", "validate", "test"),
+        help="Prepare data, inspect every preprocessed case, or smoke-test the dataset loader.",
+    )
     parser.add_argument("--dataset", choices=("feta", "bobs", "all"), default="all")
-    parser.add_argument("--bobs-dir", type=Path, default=ROOT / "data/BOBs")
-    parser.add_argument("--checkpoint-in-image", default=CHECKPOINT_IN_IMAGE)
-    parser.add_argument("--patch-size", type=int, default=160)
+    parser.add_argument("--bobs-dir", type=Path, default=ROOT / "data/bobs/resampled75")
+    parser.add_argument(
+        "--checkpoint-in-image",
+        default=CHECKPOINT_IN_IMAGE,
+        help="Path to the SSL3D initializer inside the Docker image.",
+    )
+    parser.add_argument(
+        "--patch-size",
+        type=int,
+        default=160,
+        help="Cubic patch edge in voxels for the loader smoke test.",
+    )
     parser.add_argument(
         "--dry-run", action="store_true", help="Print commands without running them"
     )
@@ -258,7 +286,7 @@ def main() -> None:
         print(f"\n===== {args.action.upper()} {dataset.upper()} =====", flush=True)
         if args.action == "prepare":
             convert(dataset, args)
-            plan_and_train_preprocess(dataset, args)
+            preprocess_training_split(dataset, args)
             preprocess_val_test(dataset, args)
         validate(dataset, args)
     print(f"\n{args.action.upper()} COMPLETED", flush=True)

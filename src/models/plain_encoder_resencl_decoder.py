@@ -4,13 +4,15 @@ import torch
 from torch import nn
 
 from src.models.classic_unet import DEFAULT_CHANNELS, _init_weights, build_plain_encoder
-from src.models.frozen_encoder_decoder import build_resencl_decoder
+from src.models.frozen_resencl import build_resencl_decoder
 
 CHANNELS = (*DEFAULT_CHANNELS, DEFAULT_CHANNELS[-1])
 SIZE_DIVISOR = 2 ** (len(CHANNELS) - 1)
 
 
 class PlainEncoderResEncLDecoder(nn.Module):
+    """Train a plain 3D encoder and the shared ResEncL decoder from scratch."""
+
     def __init__(
         self,
         num_classes: int,
@@ -24,6 +26,7 @@ class PlainEncoderResEncLDecoder(nn.Module):
         self.decoder.encoder = self.encoder
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Return full-resolution logits for a batch of single-channel volumes."""
         if any(size % SIZE_DIVISOR for size in x.shape[2:]):
             raise ValueError(
                 f"Input spatial dimensions must be multiples of {SIZE_DIVISOR}"

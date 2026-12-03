@@ -1,4 +1,10 @@
-"""Write five immutable reduced-data manifests using the official train loader."""
+"""Generate the shared A/D label-budget manifests from the official training split.
+
+For the chosen seed, larger budgets retain all cases from smaller budgets.
+All sessions of a selected BOBs participant are included, so the realized
+session count can differ from the target. An existing manifest is accepted
+only if its contents match exactly.
+"""
 
 import argparse
 import json
@@ -10,9 +16,24 @@ from src.datasets.subset_manifest import nested_manifests
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", choices=["feta", "bobs"], required=True)
-    parser.add_argument("--preprocessed-root", type=Path, required=True)
-    parser.add_argument("--out-dir", type=Path, required=True)
-    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--preprocessed-root",
+        type=Path,
+        required=True,
+        help="Root directory containing the preprocessed datasets.",
+    )
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        required=True,
+        help="Directory where the JSON manifests are written.",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=0,
+        help="Subset selection seed (default: 0, as used in the study).",
+    )
     args = parser.parse_args()
 
     from src.datasets.ssl3d_dataset import SSL3DDataset
@@ -24,6 +45,7 @@ def main():
         patch_size=None,
         sampling="center",
     )
+    # The training loader validates the split; selection only needs the case IDs.
     case_ids = [path.name.removesuffix(".b2nd") for path in train.images]
     manifests = list(nested_manifests(args.dataset, case_ids, args.seed))
     args.out_dir.mkdir(parents=True, exist_ok=True)

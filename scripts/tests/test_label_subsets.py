@@ -1,4 +1,8 @@
-"""CPU-only checks of shared A/D train manifests."""
+"""Verify shared A/D manifests using synthetic case IDs.
+
+Run without PyTorch, MRI data or checkpoints:
+    python -m unittest scripts.tests.test_label_subsets
+"""
 
 import json
 import tempfile
@@ -9,6 +13,8 @@ from src.datasets.subset_manifest import TARGETS, load_manifest, nested_manifest
 
 
 class LabelSubsetTests(unittest.TestCase):
+    """Cover deterministic selection and rejection of incompatible manifests."""
+
     def test_feta_nested_exact_and_independent_of_input_order(self):
         cases = [f"sub-{i:03}" for i in range(48)]
         manifests = list(nested_manifests("feta", cases, 0))

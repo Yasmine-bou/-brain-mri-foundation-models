@@ -46,9 +46,7 @@ import sys
 from pathlib import Path
 
 
-# ---------------------------------------------------------------------
 # Project paths and dataset configuration
-# ---------------------------------------------------------------------
 
 # Locate the repository root and enable imports from src/.
 # Note: this expression assumes the script's original location.
@@ -61,15 +59,15 @@ from src.datasets.splits import split_bobs, split_feta, validate_splits  # noqa:
 
 # Default directories used to locate the source datasets.
 DATASETS = {
-    "feta": PROJECT_ROOT / "data" / "processed" / "feta_fomo",
+    "feta": PROJECT_ROOT / "data" / "FeTA" / "feta_2.4",
     "bobs": PROJECT_ROOT / "data" / "bobs" / "resampled75",
 }
 
 # FeTA participant metadata, including information used for stratification.
-FETA_METADATA = PROJECT_ROOT / "data" / "FeTA" / "feta_2.4" / "participants.tsv"
+FETA_METADATA = DATASETS["feta"] / "participants.tsv"
 
 # BOBs participant metadata used for participant-level splitting.
-BOBS_METADATA = PROJECT_ROOT / "data" / "bobs" / "resampled75" / "participants.csv"
+BOBS_METADATA = DATASETS["bobs"] / "participants.csv"
 
 
 def main():
@@ -96,34 +94,28 @@ def main():
     src.datasets.splits, not in this command-line script.
     """
 
-    # -------------------------------------------------------------
     # 1. Parse command-line arguments
-    # -------------------------------------------------------------
 
     parser = argparse.ArgumentParser(description=__doc__)
 
-    # Select one of the supported developmental MRI datasets.
     parser.add_argument(
         "--dataset",
         required=True,
         choices=DATASETS.keys(),
     )
 
-    # Optionally specify a different source dataset directory.
     parser.add_argument(
         "--data-dir",
         type=Path,
         help="Override the input dataset directory.",
     )
 
-    # Output directory for reproducible JSON split definitions.
     parser.add_argument(
         "--out-dir",
         type=Path,
         default=PROJECT_ROOT / "data" / "splits",
     )
 
-    # Optional random seed override.
     parser.add_argument(
         "--seed",
         type=int,
@@ -131,7 +123,6 @@ def main():
         help="Override the dataset seed (FeTA: 367, BOBs: 559).",
     )
 
-    # Optional path to the dataset-specific participant metadata.
     parser.add_argument(
         "--metadata-path",
         type=Path,
@@ -141,46 +132,36 @@ def main():
 
     args = parser.parse_args()
 
-    # Use the supplied data directory or the configured default.
     data_dir = args.data_dir or DATASETS[args.dataset]
 
-    # -------------------------------------------------------------
     # 2. Generate FeTA splits
-    # -------------------------------------------------------------
 
-    # Create FeTA splits.
     if args.dataset == "feta":
-        # Use the predefined FeTA seed unless explicitly overridden.
         seed = 367 if args.seed is None else args.seed
 
-        # Locate participant metadata for stratified splitting.
-        metadata_path = args.metadata_path or FETA_METADATA
+        metadata_path = args.metadata_path or (
+            data_dir / "participants.tsv"
+            if args.data_dir is not None
+            else FETA_METADATA
+        )
 
-        # Discover available FeTA T2-weighted MRI volumes.
         image_paths = sorted(data_dir.glob("sub-*/**/anat/*_T2w.nii.gz"))
 
-        # Require at least one valid source MRI.
         if not image_paths:
             raise FileNotFoundError(f"No FeTA MRI files found in {data_dir}")
 
-        # Ensure the stratification metadata is available.
         if not metadata_path.is_file():
             raise FileNotFoundError(f"FeTA metadata not found: {metadata_path}")
 
-        # Generate subject-level splits using the FeTA splitting utility.
         splits = split_feta(
             image_paths=image_paths,
             metadata_path=metadata_path,
             seed=seed,
         )
 
-    # -------------------------------------------------------------
     # 3. Generate BOBs splits
-    # -------------------------------------------------------------
 
-    # Create BOBs splits.
     else:
-        # Use the predefined BOBs seed unless explicitly overridden.
         seed = 559 if args.seed is None else args.seed
 
         # Select the default or user-specified participant metadata.
@@ -192,49 +173,37 @@ def main():
             else BOBS_METADATA
         )
 
-        # Verify that the participant metadata exists.
         if not metadata_path.is_file():
             raise FileNotFoundError(f"BOBs metadata not found: {metadata_path}")
 
-        # Generate participant-level splits from BOBs metadata.
         splits = split_bobs(
             metadata_path=metadata_path,
             seed=seed,
         )
 
-    # -------------------------------------------------------------
     # 4. Validate split independence
-    # -------------------------------------------------------------
 
     # Check that no participant appears in multiple splits.
     # This prevents participant-level data leakage during evaluation.
     validate_splits(splits)
 
-    # -------------------------------------------------------------
     # 5. Save the generated splits
-    # -------------------------------------------------------------
 
-    # Create the output directory if necessary.
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Construct the dataset-specific output JSON filename.
     output_path = args.out_dir / f"{args.dataset}_splits.json"
 
-    # Write the generated splits in a human-readable JSON format.
     output_path.write_text(
         json.dumps(splits, indent=2),
         encoding="utf-8",
     )
 
-    # -------------------------------------------------------------
     # 6. Display split-generation summary
-    # -------------------------------------------------------------
 
     print(f"\nDataset: {args.dataset.upper()}")
     print(f"Seed: {seed}")
     print(f"Metadata: {metadata_path}")
 
-    # Report the number of identifiers assigned to each split.
     for name, subjects in splits.items():
         print(f"{name}: {len(subjects)} participants")
 

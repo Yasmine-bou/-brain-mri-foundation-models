@@ -5,13 +5,8 @@
 #     mkdir -p logs
 #     sbatch scripts/training/train_unet_izar.sbatch
 #
-# Extra arguments are passed to train_unet.py; RUN_NAME sets the run folder:
-#     RUN_NAME=feta_unet_M8 sbatch scripts/training/train_unet_izar.sbatch --num-train-subjects 8
-#
-# Follow progress:   squeue -u $USER      tail -f logs/feta_unet_<jobid>.out
-# Cancel:            scancel <jobid>
-# If the job reaches the time limit, submit it again with --resume
-# (same RUN_NAME) to continue from last.pt.
+# Run folders and the preprocessed data location can be set via RUN_NAME,
+# OUTPUT_ROOT and PREPROCESSED_ROOT. Other options are passed to the trainer.
 
 #SBATCH --job-name=feta_unet
 #SBATCH --nodes=1
@@ -26,6 +21,8 @@ set -euo pipefail
 
 CONTAINER="${CONTAINER:-$HOME/containers/ssl3d_nnunet.sif}"
 RUN_NAME="${RUN_NAME:-feta_unet_resencl_decoder_seed0}"
+OUTPUT_ROOT="${OUTPUT_ROOT:-$PWD/outputs/unet}"
+PREPROCESSED_ROOT="${PREPROCESSED_ROOT:-$PWD/data/nnUNet_preprocessed}"
 
 echo "Job $SLURM_JOB_ID on $(hostname), started $(date)"
 echo "Run name: $RUN_NAME   extra arguments: $*"
@@ -33,12 +30,16 @@ nvidia-smi --query-gpu=name,memory.total --format=csv
 
 apptainer exec --nv --bind "$HOME:$HOME" "$CONTAINER" \
     python -m scripts.training.train_unet \
-        --run-name "$RUN_NAME" \
+        --patch-size 128 \
         --num-workers "$SLURM_CPUS_PER_TASK" \
-        "$@"
+        "$@" \
+        --run-name "$RUN_NAME" \
+        --output-dir "$OUTPUT_ROOT" \
+        --preprocessed-root "$PREPROCESSED_ROOT"
 
 echo "Training finished $(date); evaluating best.pt on the validation set"
 apptainer exec --nv --bind "$HOME:$HOME" "$CONTAINER" \
-    python -m scripts.training.evaluate_unet --run-dir "outputs/unet/$RUN_NAME" --split val
+    python -m scripts.training.evaluate_unet \
+        --run-dir "$OUTPUT_ROOT/$RUN_NAME" --preprocessed-root "$PREPROCESSED_ROOT" --split val
 
 echo "Finished $(date)"

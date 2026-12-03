@@ -48,7 +48,7 @@ class ConvBlock(nn.Sequential):
 def conv_stack(
     in_channels: int, out_channels: int, n_convs: int, stride: int = 1
 ) -> nn.Sequential:
-    """only the first one can downsample"""
+    """Build a convolution stack whose first block applies the given stride."""
     blocks = [ConvBlock(in_channels, out_channels, stride)]
     blocks += [ConvBlock(out_channels, out_channels) for _ in range(n_convs - 1)]
     return nn.Sequential(*blocks)
@@ -57,6 +57,7 @@ def conv_stack(
 def build_plain_encoder(
     in_channels: int, channels: Sequence[int], n_convs_per_level: int
 ) -> nn.ModuleList:
+    """Build successive encoder stages from full resolution to the bottleneck."""
     if len(channels) < 2:
         raise ValueError("Need at least two levels")
     if n_convs_per_level < 1:

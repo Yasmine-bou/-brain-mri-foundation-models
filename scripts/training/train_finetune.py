@@ -27,13 +27,14 @@ from scripts.training.train_unet import (
     ROOT,
     git_commit,
     poly_lr,
+    prepare_run_directory,
     set_seed,
     validate,
 )
 from src.datasets.ssl3d_dataset import DATASET_IDS, SSL3DDataset
 from src.datasets.subset_manifest import load_manifest
-from src.models.finetune_encoder_decoder import FinetuneEncoderDecoder
-from src.models.frozen_encoder_decoder import DEFAULT_CHECKPOINT
+from src.models.finetuned_resencl import FinetuneEncoderDecoder
+from src.models.frozen_resencl import DEFAULT_CHECKPOINT
 from src.training.losses import DiceCELoss
 from src.training.nnunet_augmentation import (
     NnUNetAugmentedDataset,
@@ -44,6 +45,7 @@ from src.training.nnunet_augmentation import (
 
 
 def parse_args():
+    """Read data, checkpoint and optimization settings for Model D."""
     p = argparse.ArgumentParser(description=__doc__)
 
     # Data
@@ -98,8 +100,8 @@ def parse_args():
 
     args = p.parse_args()
 
-    if args.patch_size % 32:
-        p.error("ResEncL requires a patch size divisible by 32")
+    if args.patch_size <= 0 or args.patch_size % 32:
+        p.error("ResEncL requires a positive patch size divisible by 32")
 
     if args.batch_size < 1 or args.epochs < 1:
         p.error("Batch size and epochs must be positive")
@@ -146,6 +148,7 @@ def print_gpu_memory(stage: str, device: torch.device) -> None:
 
 
 def main():
+    """Fine-tune both components and checkpoint the best validation model."""
     args = parse_args()
 
     run_dir = args.output_dir / args.run_name
@@ -153,7 +156,7 @@ def main():
         raise ValueError(
             "Manifest runs require a fresh run and no --num-train-subjects"
         )
-    run_dir.mkdir(parents=True, exist_ok=args.subset_manifest is None)
+    prepare_run_directory(run_dir, args.resume, fresh=args.subset_manifest is not None)
 
     set_seed(args.seed)
 
@@ -295,9 +298,6 @@ def main():
     metrics_path = run_dir / "metrics.csv"
 
     if args.resume:
-        if not last_path.exists():
-            raise FileNotFoundError(last_path)
-
         old_config = json.loads(config_path.read_text())
 
         for key in (
@@ -328,9 +328,6 @@ def main():
         best_dice = state["best_val_dice"]
 
     else:
-        if any(p.exists() for p in (config_path, best_path, last_path, metrics_path)):
-            raise FileExistsError("Run directory already contains training outputs")
-
         start_epoch = 0
         best_dice = -1.0
 

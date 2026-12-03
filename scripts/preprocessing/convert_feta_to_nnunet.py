@@ -29,20 +29,16 @@ Notes:
     - Existing non-empty output directories are not overwritten.
 """
 
+import argparse
 import json
 import shutil
 from pathlib import Path
 
 import nibabel as nib
 import numpy as np
-
-
-# ============================================================
 # PATHS
-# ============================================================
 
 # Resolve the repository root from the script location.
-# Note: this expression assumes the script's original location.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 # Directory containing the original FeTA 2.4 subject folders.
@@ -53,29 +49,18 @@ SPLITS_PATH = PROJECT_ROOT / "data" / "splits" / "feta_splits.json"
 
 # Destination directory for the nnU-Net raw FeTA dataset.
 OUTPUT_DIR = PROJECT_ROOT / "data" / "nnUNet_raw" / "Dataset101_FeTA"
-
-
-# ============================================================
 # FETA LABELS
-# ============================================================
 
 # Anatomical segmentation classes used in FeTA.
 # Background is 0; the seven foreground tissue classes are 1..7.
-FETA_LABELS = {
-    "background": 0,
-    "external_csf": 1,
-    "grey_matter": 2,
-    "white_matter": 3,
-    "ventricles": 4,
-    "cerebellum": 5,
-    "deep_grey_matter": 6,
-    "brainstem": 7,
-}
+FETA_LABELS = json.loads((PROJECT_ROOT / "configs/labels.json").read_text())["feta"]
 
 
-def convert_feta_to_nnunet():
+def convert_feta_to_nnunet(dry_run: bool = False):
     """
     Convert original FeTA data to nnU-Net format.
+
+    Set dry_run to validate all source pairs without writing files.
 
     - Keep existing train/val/test splits (48/16/16).
     - Store train, validation, and test separately.
@@ -98,10 +83,7 @@ def convert_feta_to_nnunet():
     FileExistsError
         If the destination directory is already non-empty.
     """
-
-    # --------------------------------------------------------
     # 1. Load and validate existing splits
-    # --------------------------------------------------------
 
     # Ensure the source dataset and split metadata are available.
     if not SOURCE_DIR.is_dir():
@@ -150,10 +132,7 @@ def convert_feta_to_nnunet():
     print(f"Train: {len(train_ids)}")
     print(f"Val:   {len(val_ids)}")
     print(f"Test:  {len(test_ids)}")
-
-    # --------------------------------------------------------
     # 2. Validate original MRI and segmentation files
-    # --------------------------------------------------------
 
     # Store validated MRI/mask paths for later conversion.
     source_files = {}
@@ -239,10 +218,9 @@ def convert_feta_to_nnunet():
         )
 
     print("\nAll 80 MRI/mask pairs validated.")
-
-    # --------------------------------------------------------
+    if dry_run:
+        return
     # 3. Create nnU-Net directories
-    # --------------------------------------------------------
 
     # Avoid overwriting an existing conversion.
     if OUTPUT_DIR.exists() and any(OUTPUT_DIR.iterdir()):
@@ -273,10 +251,7 @@ def convert_feta_to_nnunet():
         labels_ts,
     ):
         folder.mkdir(parents=True, exist_ok=True)
-
-    # --------------------------------------------------------
     # 4. Copy MRIs and convert segmentation masks
-    # --------------------------------------------------------
 
     def copy_subjects(subject_ids, image_folder, mask_folder):
         """
@@ -359,10 +334,7 @@ def convert_feta_to_nnunet():
         images_ts,
         labels_ts,
     )
-
-    # --------------------------------------------------------
     # 5. Create dataset.json
-    # --------------------------------------------------------
 
     # Define the nnU-Net input channel and segmentation classes.
     dataset_json = {
@@ -379,10 +351,7 @@ def convert_feta_to_nnunet():
         encoding="utf-8",
     ) as f:
         json.dump(dataset_json, f, indent=2)
-
-    # --------------------------------------------------------
     # 6. Save split reference
-    # --------------------------------------------------------
 
     # For traceability only:
     # validation cases are NOT in nnU-Net imagesTr,
@@ -401,10 +370,7 @@ def convert_feta_to_nnunet():
         encoding="utf-8",
     ) as f:
         json.dump(split_reference, f, indent=2)
-
-    # --------------------------------------------------------
     # 7. Verify output
-    # --------------------------------------------------------
 
     # Verify that the expected number of files was generated.
     assert len(list(images_tr.glob("*.nii.gz"))) == 48
@@ -432,4 +398,10 @@ def convert_feta_to_nnunet():
 
 
 if __name__ == "__main__":
-    convert_feta_to_nnunet()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Validate source pairs without writing files.",
+    )
+    convert_feta_to_nnunet(dry_run=parser.parse_args().dry_run)

@@ -1,0 +1,11 @@
+dataset,regime,model,model_description,target_cases,actual_train_cases,test_cases,mean_dice,std_dice,validation_mean_dice,validation_std_dice,source,paired_mean_D_minus_A,paired_std_D_minus_A
+feta,low,A,Plain encoder + ResEncL decoder from scratch,5,5,16,0.7302815116775988,0.20888595809848373,,,results/raw/new_model_A/feta/A_5_seed0/eval_test_summary.json,,
+feta,low,D,SSL3D fully fine-tuned,5,5,16,0.7476508967913764,0.1871539821992082,0.7901824374362908,0.10250916163242119,results/raw/label_efficiency/feta/D_5_seed0/eval_test_summary.json,0.017369385113777495,0.024630893502826195
+feta,low,A,Plain encoder + ResEncL decoder from scratch,10,10,16,0.7880021178908391,0.11510625437135526,,,results/raw/new_model_A/feta/A_10_seed0/eval_test_summary.json,,
+feta,low,D,SSL3D fully fine-tuned,10,10,16,0.8007920141719442,0.11028837421506955,0.8100115870870516,0.10048287261195832,results/raw/label_efficiency/feta/D_10_seed0/eval_test_summary.json,0.012789896281105176,0.01378813684911729
+feta,low,A,Plain encoder + ResEncL decoder from scratch,15,15,16,0.7921297596876036,0.1291549552230171,,,results/raw/new_model_A/feta/A_15_seed0/eval_test_summary.json,,
+feta,low,D,SSL3D fully fine-tuned,15,15,16,0.8096694057997699,0.10967062166557204,0.8168446360753563,0.09971313769819985,results/raw/label_efficiency/feta/D_15_seed0/eval_test_summary.json,0.01753964611216625,0.02475337203469577
+feta,low,A,Plain encoder + ResEncL decoder from scratch,20,20,16,0.798096915582569,0.12464516001525928,,,results/raw/new_model_A/feta/A_20_seed0/eval_test_summary.json,,
+feta,low,D,SSL3D fully fine-tuned,20,20,16,0.8114429002706356,0.11062834064963044,0.8190430145140726,0.09562285668530353,results/raw/label_efficiency/feta/D_20_seed0/eval_test_summary.json,0.01334598468806656,0.02135316652397208
+feta,low,A,Plain encoder + ResEncL decoder from scratch,30,30,16,0.8212489391719733,0.08286704104583349,,,results/raw/new_model_A/feta/A_30_seed0/eval_test_summary.json,,
+feta,low,D,SSL3D fully fine-tuned,30,30,16,0.8227179915418248,0.08767227470916551,0.8257466183908548,0.103336290062282,results/raw/label_efficiency/feta/D_30_seed0/eval_test_summary.json,0.0014690523698515576,0.01420876597611936

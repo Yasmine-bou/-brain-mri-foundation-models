@@ -1,39 +1,12 @@
-# Data
+# Datasets
 
-This directory contains the datasets used in our EPFL CS-433 ML4Science project: **Evaluating the Benefits and Limits of Brain Foundation Models in Developmental MRI**.
+The study uses one T2-weighted image and one seven-class foreground segmentation per scan. The repository includes the fixed [FeTA](splits/feta_splits.json) and [BOBs](splits/bobs_splits.json) split definitions. Place imaging data and metadata locally under data/ using the layout below.
 
-## Datasets
+| Dataset | Local inputs | Train / validation / test |
+|---|---|---|
+| [FeTA 2.4](https://fetachallenge.github.io/pages/Data_download.html) | FeTA/feta_2.4/ with sub-*/anat/ and participants.tsv | 48 / 16 / 16 volumes |
+| [Baby Open Brains](https://doi.org/10.1038/s41597-025-05404-y) | bobs/resampled75/ with the project T2w and derived BOBs9 masks; bobs/neonatal_bobsV1.0/phenotype/sessions.tsv for subgroup analysis | 42 / 15 / 14 sessions |
 
-### 1. FeTA — Fetal Tissue Annotation Dataset
+Request FeTA through its data-access process. Obtain the original BOBs release through the paper's data-record links and obtain the project's resampled75 derivative from the project team or data provider. The public original FreeSurfer-style masks and lookup do not substitute for the derived BOBs9 masks used here. The verified numeric remapping and FeTA class definitions are in [labels.json](../configs/labels.json).
 
-- **Description:** T2-weighted fetal brain MRI volumes and corresponding tissue segmentation masks.
-- **Reference:** Payette et al. (2021).
-- **Website:** https://fetachallenge.github.io/
-
-### 2. Baby Open Brains (BOBs)
-
-- **Description:** Infant brain MRI volumes and associated brain segmentation annotations.
-- **Reference:** Feczko et al. (2025).
-- **DOI:** https://doi.org/10.1038/s41597-025-05404-y
-
-## Setup
-
-1. Obtain the datasets from their official sources, following the applicable access and licensing conditions.
-2. Place the downloaded datasets in the `data/` directory.
-3. Organize the files as follows:
-
-```text
-data/
-├── README.md
-├── FeTA/
-│   └── feta_2.4/
-└── bobs/
-```
-
-## Important
-
-The MRI volumes and segmentation masks are **not tracked by Git**.
-
-Only this README is included in the repository.
-
-Dataset files must be downloaded separately and used in accordance with their respective licenses and data usage conditions.
+The converters produce Dataset101_FeTA and Dataset102_BOBs under nnUNet_raw/. The preprocessing stage builds their training, validation and test directories under nnUNet_preprocessed/. The [reproducibility guide](../REPRODUCIBILITY_GUIDE.md) documents the commands. Keep MRI data, prediction masks and checkpoints on authorized storage.

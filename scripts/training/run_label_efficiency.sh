@@ -1,4 +1,6 @@
 #!/bin/bash
+# Launch A/D runs with shared manifests and evaluate the checkpoint selected on validation.
+# Usage: bash scripts/training/run_label_efficiency.sh {train|val|test} {A|D} {feta|bobs} TARGET [SEED]
 set -euo pipefail
 
 action=${1:?Use train, val or test}
@@ -10,14 +12,19 @@ seed=${5:-0}
 case "$target" in 5|10|15|20|30) ;; *) echo "Invalid target: $target" >&2; exit 2 ;; esac
 case "$dataset" in feta) patch=128 ;; bobs) patch=160 ;; *) exit 2 ;; esac
 case "$model" in
-    A) trainer=train_unet; evaluator=evaluate_unet; init=() ;;
+    A) trainer=train_unet; evaluator=evaluate_unet; init=(--decoder resencl); eval_init=() ;;
     D) trainer=train_finetune; evaluator=evaluate_finetune
-       init=(--checkpoint /opt/nnunet_resources/models/BaseMAETrainerExtendedHealth__nnsslPlans__onemmiso/fold_all/checkpoint_best.pth) ;;
+       checkpoint="${SSL3D_CHECKPOINT:-/opt/nnunet_resources/models/BaseMAETrainerExtendedHealth__nnsslPlans__onemmiso/fold_all/checkpoint_best.pth}"
+       init=(--checkpoint "$checkpoint")
+       eval_init=()
+       if [[ -n "${SSL3D_CHECKPOINT:-}" ]]; then
+           eval_init=(--pretrained-encoder "$SSL3D_CHECKPOINT")
+       fi ;;
     *) exit 2 ;;
 esac
 
 container=${CONTAINER:-$HOME/containers/ssl3d_nnunet.sif}
-data_root=${PREPROCESSED_ROOT:-$HOME/brain-mri-foundation-models-git/data/nnUNet_preprocessed}
+data_root=${PREPROCESSED_ROOT:-$PWD/data/nnUNet_preprocessed}
 output_root=${LABEL_OUTPUT_ROOT:-$PWD/outputs/label_efficiency}
 name="${model}_${target}_seed${seed}"
 run="$output_root/$dataset/$name"
@@ -49,4 +56,5 @@ if [[ -e "$run/eval_${action}_cases.csv" || -e "$run/eval_${action}_summary.json
     echo "Evaluation outputs already exist in $run" >&2
     exit 1
 fi
-"${python_in_container[@]}" -m "scripts.training.$evaluator" --run-dir "$run" --split "$action"
+"${python_in_container[@]}" -m "scripts.training.$evaluator" \
+    --run-dir "$run" --split "$action" --preprocessed-root "$data_root" "${eval_init[@]}"

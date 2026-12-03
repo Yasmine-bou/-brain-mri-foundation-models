@@ -47,11 +47,7 @@ from nnunetv2.preprocessing.preprocessors.default_preprocessor import (
     DefaultPreprocessor,
 )
 from nnunetv2.utilities.plans_handling.plans_handler import PlansManager
-
-
-# ============================================================
 # PATHS
-# ============================================================
 
 # Identifier of the FeTA nnU-Net dataset.
 DATASET_NAME = "Dataset101_FeTA"
@@ -135,20 +131,14 @@ def preprocess_split(
     RuntimeError
         If preprocessing outputs are incomplete or missing.
     """
-
-    # -------------------------------------------------------------
     # 1. Prepare the output directory
-    # -------------------------------------------------------------
 
     # Create the destination directory if it does not exist.
     output_folder.mkdir(parents=True, exist_ok=True)
 
     print(f"\n===== PREPROCESSING {split_name.upper()} =====")
     print(f"Subjects: {len(subject_ids)}")
-
-    # -------------------------------------------------------------
     # 2. Process each subject in the selected split
-    # -------------------------------------------------------------
 
     # Sorting gives a consistent processing order.
     for subject in sorted(subject_ids):
@@ -210,10 +200,7 @@ def preprocess_split(
                 raise RuntimeError(f"Expected output was not created: {path}")
 
         print(f"Processed: {subject}")
-
-    # -------------------------------------------------------------
     # 3. Final split-level verification
-    # -------------------------------------------------------------
 
     # Confirm that every requested subject has complete outputs.
     # This includes subjects skipped because their files already existed.
@@ -233,10 +220,7 @@ def main():
     Training data is assumed to have been preprocessed previously.
     The same configuration is reused for validation and test cases.
     """
-
-    # --------------------------------------------------------
     # 1. Load the original splits
-    # --------------------------------------------------------
 
     # Read the predefined FeTA subject-level split definitions.
     with open(SPLITS_PATH, "r", encoding="utf-8") as f:
@@ -258,10 +242,7 @@ def main():
     print(f"Train: {len(train_ids)}")
     print(f"Val:   {len(val_ids)}")
     print(f"Test:  {len(test_ids)}")
-
-    # --------------------------------------------------------
     # 2. Load existing SSL3D plans
-    # --------------------------------------------------------
 
     # Verify that the existing training-derived plans are available.
     if not PLANS_PATH.is_file():
@@ -286,17 +267,11 @@ def main():
     print(f"Plans: {PLANS_NAME}")
     print(f"Spacing: {configuration_manager.spacing}")
     print(f"Normalization: {configuration_manager.normalization_schemes}")
-
-    # --------------------------------------------------------
     # 3. Initialize the official nnU-Net preprocessor
-    # --------------------------------------------------------
 
     # Use the official nnU-Net preprocessing implementation.
     preprocessor = DefaultPreprocessor(verbose=False)
-
-    # --------------------------------------------------------
     # 4. Validation
-    # --------------------------------------------------------
 
     # Preprocess validation subjects using the existing SSL3D plans.
     preprocess_split(
@@ -310,10 +285,7 @@ def main():
         configuration_manager=configuration_manager,
         dataset_json=dataset_json,
     )
-
-    # --------------------------------------------------------
     # 5. Test
-    # --------------------------------------------------------
 
     # Preprocess test subjects using the same training-derived plans.
     preprocess_split(
@@ -327,10 +299,7 @@ def main():
         configuration_manager=configuration_manager,
         dataset_json=dataset_json,
     )
-
-    # --------------------------------------------------------
     # 6. Display final preprocessing summary
-    # --------------------------------------------------------
 
     print("\n===== ALL DONE =====")
     print("Train: 48 (previously processed)")

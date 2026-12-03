@@ -54,8 +54,8 @@ def hd95_score(
 ) -> float:
     """Compute symmetric HD95 for one segmentation class, in millimeters.
 
-    Evaluates the 95th percentile of distances between the predicted
-    and ground-truth boundaries. Requires full-volume masks without
+    Pools nearest-surface distances from prediction to reference and from
+    reference to prediction, then takes the 95th percentile. Requires masks without
     ignored voxels to avoid artificial boundaries from patch padding.
 
     Args:
@@ -117,6 +117,9 @@ def evaluate_segmentation(
     spacing: tuple[float, ...],
 ) -> dict:
     """Evaluate Dice and HD95 for the specified segmentation classes.
+
+    Pass full-volume masks with any ignored voxels already resolved. The
+    experiment evaluator in src.training.inference handles this conversion.
 
     Args:
         pred: Predicted segmentation with integer class labels.

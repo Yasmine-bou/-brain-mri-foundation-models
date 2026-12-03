@@ -4,9 +4,8 @@ Cross-entropy is computed per voxel; the soft Dice term counters class
 imbalance (small tissues such as the brainstem).
 
 Note on label -1: in the preprocessed data, -1 marks background outside the
-image signal. It must be trained as background (mapped to 0 before the
-loss, as nnU-Net does); ignoring it lets the network predict tissue in more
-than half of each volume.
+image signal. In these experiments, the training pipeline maps it to 0
+before computing the loss, so tissue predictions there are penalized.
 """
 
 from __future__ import annotations
@@ -33,8 +32,7 @@ class DiceCELoss(nn.Module):
 
     Args:
         ignore_index: A label whose voxels are left out of both terms
-            Default None: every voxel counts (what we want; label -1 is
-            mapped to 0 before the loss)
+            Default None: every voxel counts.
         smooth: Tiny number added to the Dice fraction, so it never divides
             by 0 when a tissue is absent from the batch.
         dice_weight: How much the Dice term counts relative to cross-entropy (1.0 = equally)
@@ -52,26 +50,29 @@ class DiceCELoss(nn.Module):
         self.dice_weight = dice_weight
 
     def forward(self, logits: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
-        """
+        """Compute the combined loss for a batch of segmentation patches.
+
         Args:
             logits: (B, K, D, H, W) raw class scores.
-            target: (B, D, H, W) integer labels in {0, ..., K-1}
+            target: (B, D, H, W) integer labels in {0, ..., K-1} or the configured ignore label.
         """
         logits = logits.float()  # stable under mixed precision
         num_classes = logits.shape[1]
 
         if self.ignore_index is None:
             ce = F.cross_entropy(logits, target)
+            dice_target = target
             valid_f = torch.ones_like(target, dtype=torch.float32).unsqueeze(1)
         else:
             valid = target != self.ignore_index
             if not valid.any():
                 return logits.sum() * 0.0  # nothing to learn from
             ce = F.cross_entropy(logits, target, ignore_index=self.ignore_index)
+            dice_target = target.masked_fill(~valid, 0)
             valid_f = valid.unsqueeze(1).float()
 
         probs = logits.softmax(dim=1) * valid_f
-        onehot = F.one_hot(target.clamp(min=0), num_classes)  # (B, D, H, W, K)
+        onehot = F.one_hot(dice_target, num_classes)  # (B, D, H, W, K)
         onehot = onehot.permute(0, 4, 1, 2, 3).float() * valid_f  # (B, K, D, H, W)
 
         dims = (0, 2, 3, 4)

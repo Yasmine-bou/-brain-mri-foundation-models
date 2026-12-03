@@ -1,4 +1,4 @@
-"""nnU-Net's default training augmentation, reused unchanged.
+"""Shared 3D training augmentation built with the nnU-Net trainer.
 
 SSL3D models are fine-tuned with the nnU-Net trainer, so they see
 nnU-Net's standard 3D augmentation. To train every model in this project
@@ -6,7 +6,7 @@ the same way, we call that exact pipeline
 (``nnUNetTrainer.get_training_transforms``) instead of re-implementing it.
 It is available inside the nnSSL container (nnunetv2 + batchgeneratorsv2).
 
-With the default 3D settings it applies, per patch:
+The project's nnSSL environment provides the following per-patch transforms:
     - spatial: rotation ±30° (prob = 0.2)
     - scaling 0.7-1.4 (p = 0.2)
     - Gaussian noise (p = 0.1)

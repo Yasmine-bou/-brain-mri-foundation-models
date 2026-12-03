@@ -1,35 +1,16 @@
-"""Train a decoder on a frozen SSL3D encoder (pretrained or random) on FeTA/BOBs.
+r"""Train Models B and C with a fixed ResEncL encoder.
 
-Research question: how much of the segmentation can be read out of a frozen
-encoder, and does SSL3D pretraining reduce the number of labelled brains needed?
-Two encoders with the same ResEncL architecture are compared (``--encoder
-pretrained`` vs ``--encoder random``); only the decoder is trained
-(``src/models/frozen_encoder_decoder.py``).
+Model B uses seeded random encoder weights. Model C loads the SSL3D
+initializer. Both train only the decoder with the same loss and augmentation.
+The final protocol uses patch edge 128 on FeTA and 160 on BOBs.
 
-Everything except the model follows the training recipe of the from-scratch
-U-Net baseline (``scripts/training/train_unet.py``) so that all models are
-trained and evaluated the same way: foreground-oversampled 160^3 patches,
-nnU-Net's default augmentation, cross-entropy + soft Dice with label -1 trained
-as background, AdamW at 1e-4 with a poly schedule, sliding-window validation on
-the full volumes, and the checkpoint with the best validation mean Dice kept.
-The training subjects are chosen exactly as in ``train_unet.py``, so the same
-``--num-train-subjects`` and ``--subset-seed`` give the same subjects.
+Example from the repository root inside the nnSSL environment:
+    python -m scripts.training.train_frozen_decoder --dataset feta --encoder random \
+        --patch-size 128 --run-name feta_B --skip-final-eval
 
-Run from the repository root, on a GPU node:
-    python -m scripts.training.train_frozen_decoder --encoder pretrained \
-        --num-train-subjects 10 --subset-seed 0 --seed 0 --run-name pretrained_n10_seed0
-
-Quick check (about one minute of training):
-    python -m scripts.training.train_frozen_decoder --encoder random \
-        --epochs 1 --iterations-per-epoch 3 --val-every 1 --skip-final-eval \
-        --run-name dryrun
-
-Outputs (in --output-dir/<run-name>/):
-    config.json    all arguments, the training case IDs and the code version
-    metrics.csv    one row per epoch (loss, learning rate, validation Dice)
-    last.pt        latest decoder checkpoint (for --resume)
-    best.pt        decoder checkpoint with the best validation mean Dice
-    results.json   Dice and HD95 of best.pt on --final-split (unless skipped)
+The run directory contains config.json, metrics.csv, last.pt and best.pt.
+Optional final evaluation writes results.json for the requested split.
+For per-case test metrics, use export_frozen_predictions.
 """
 
 from __future__ import annotations
@@ -50,11 +31,12 @@ from scripts.training.train_unet import (
     ROOT,
     git_commit,
     poly_lr,
+    prepare_run_directory,
     set_seed,
     validate,
 )
 from src.datasets.ssl3d_dataset import DATASET_IDS, SSL3DDataset
-from src.models.frozen_encoder_decoder import DEFAULT_CHECKPOINT, FrozenEncoderDecoder
+from src.models.frozen_resencl import DEFAULT_CHECKPOINT, FrozenEncoderDecoder
 from src.training.inference import evaluate_prediction, predict_segmentation
 from src.training.losses import DiceCELoss
 from src.training.nnunet_augmentation import (
@@ -66,6 +48,7 @@ from src.training.nnunet_augmentation import (
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Read encoder initialization, data and training options."""
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -186,9 +169,10 @@ def final_evaluation(
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Train the decoder for Model B or C and select it by validation Dice."""
     args = parse_args(argv)
     run_dir = args.output_dir / args.run_name
-    run_dir.mkdir(parents=True, exist_ok=True)
+    prepare_run_directory(run_dir, args.resume)
     set_seed(args.seed)
     device = torch.device(args.device)
     amp = (not args.no_amp) and device.type == "cuda"
@@ -265,7 +249,7 @@ def main(argv: list[str] | None = None) -> None:
 
     start_epoch, best_dice = 0, -1.0
     last_path, best_path = run_dir / "last.pt", run_dir / "best.pt"
-    if args.resume and last_path.exists():
+    if args.resume:
         state = torch.load(last_path, map_location=device, weights_only=False)
         model.load_decoder_state_dict(state["decoder"])
         optimizer.load_state_dict(state["optimizer"])

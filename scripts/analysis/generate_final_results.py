@@ -4,9 +4,10 @@
 Usage (from repository root):
     python scripts/analysis/generate_final_results.py
     python scripts/analysis/generate_final_results.py --raw-root results/raw --out-root results
+    python scripts/analysis/generate_final_results.py --new-model-a
 
 Dependencies: matplotlib (plots); the CSV analysis uses only Python standard library.
-Never modifies raw data. Writes four CSV tables, four PNG/PDF figures and one summary.
+Writes four CSV tables and four figures in PNG and PDF formats.
 """
 
 from __future__ import annotations
@@ -82,7 +83,7 @@ def save_plot(fig, path):
     print(f"  FIG: {path.with_suffix('.png')} / .pdf")
 
 
-def required_runs(raw):
+def required_runs(raw, new_model_a=False):
     output = {}
     for dataset, full_size in FULL_SIZES.items():
         for model in MODELS:
@@ -94,16 +95,22 @@ def required_runs(raw):
                 output[(dataset, "low", model, n)] = (
                     raw / "label_efficiency" / dataset / f"{model}_{n}_seed0"
                 )
+    if new_model_a:
+        for dataset, full_size in FULL_SIZES.items():
+            model_a = raw / "new_model_A" / dataset
+            output[(dataset, "full", "A", full_size)] = model_a / "A_full_seed0"
+            for n in SIZES:
+                output[(dataset, "low", "A", n)] = model_a / f"A_{n}_seed0"
     assert len(output) == 28
     return output
 
 
-def inspect_runs(raw):
+def inspect_runs(raw, new_model_a=False):
     runs = {}
     missing = []
     warnings = []
-    for key, folder in required_runs(raw).items():
-        dataset, regime, _, target = key
+    for key, folder in required_runs(raw, new_model_a).items():
+        dataset, regime, model, target = key
         summary_path = folder / "eval_test_summary.json"
         cases_path = folder / "eval_test_cases.csv"
         if not summary_path.is_file() or not cases_path.is_file():
@@ -138,6 +145,9 @@ def inspect_runs(raw):
             if (folder / "config.json").exists()
             else {}
         )
+        if new_model_a and model == "A" and config.get("decoder") != "resencl":
+            missing.append(f"{key}: expected a plain encoder with the ResEncL decoder")
+            continue
         val_path = folder / "eval_val_summary.json"
         validation = load_json(val_path) if val_path.exists() else {}
         real_n = FULL_SIZES[dataset] if regime == "full" else None
@@ -185,15 +195,18 @@ def shared_test_checks(runs):
         if len(reference) != (16 if dataset == "feta" else 14):
             warnings.append(f"Unexpected {dataset} test-set size: {len(reference)}")
     for dataset in FULL_SIZES:
-        for n in SIZES:
-            a = runs[(dataset, "low", "A", n)]["actual_n"]
-            d = runs[(dataset, "low", "D", n)]["actual_n"]
+        for n in (*SIZES, FULL_SIZES[dataset]):
+            regime = "full" if n == FULL_SIZES[dataset] else "low"
+            run_a = runs[(dataset, regime, "A", n)]
+            run_d = runs[(dataset, regime, "D", n)]
+            a = run_a["actual_n"]
+            d = run_d["actual_n"]
             if a != d:
                 warnings.append(
                     f"Different actual training set sizes for {dataset} {n}: A {a}, D {d}"
                 )
-            a_ids = runs[(dataset, "low", "A", n)]["config"].get("train_case_ids")
-            d_ids = runs[(dataset, "low", "D", n)]["config"].get("train_case_ids")
+            a_ids = run_a["config"].get("train_case_ids")
+            d_ids = run_d["config"].get("train_case_ids")
             if (
                 isinstance(a_ids, list)
                 and isinstance(d_ids, list)
@@ -204,8 +217,7 @@ def shared_test_checks(runs):
 
 
 def build_tables(runs, tables):
-    full, low, per_class, per_case, paired = [], [], [], [], []
-    class_names = defaultdict(set)
+    full, low, per_class, paired = [], [], [], []
     for (dataset, regime, model, target), info in sorted(runs.items()):
         s = info["summary"]
         entry = {
@@ -220,7 +232,7 @@ def build_tables(runs, tables):
             "std_dice": metric(s, "mean_dice", "std"),
             "validation_mean_dice": metric(info["validation"], "mean_dice"),
             "validation_std_dice": metric(info["validation"], "mean_dice", "std"),
-            "source": str(info["folder"] / "eval_test_summary.json"),
+            "source": (info["folder"] / "eval_test_summary.json").as_posix(),
         }
         if regime == "full":
             full.append(entry)
@@ -230,7 +242,6 @@ def build_tables(runs, tables):
             if not k.startswith("dice_") or not k[5:].isdigit():
                 continue
             class_id = int(k[5:])
-            class_names[dataset].add(class_id)
             per_class.append(
                 {
                     "dataset": dataset,
@@ -245,19 +256,6 @@ def build_tables(runs, tables):
                     "hd95_std": metric(s, f"hd95_{class_id}", "std"),
                 }
             )
-        for r in info["cases"]:
-            row = {
-                "dataset": dataset,
-                "regime": regime,
-                "model": model,
-                "target_cases": target,
-                "actual_train_cases": info["actual_n"],
-                "case_id": r["case_id"],
-            }
-            for key, val in r.items():
-                if key != "case_id":
-                    row[key] = number(val)
-            per_case.append(row)
     # Paired comparisons are computed only when matching subjects exist in both runs.
     for dataset, full_size in FULL_SIZES.items():
         for regime, targets in (("full", (full_size,)), ("low", SIZES)):
@@ -342,10 +340,10 @@ def build_tables(runs, tables):
             "hd95_std",
         ],
     )
-    return full, low, per_class, paired
+    return full, low, paired
 
 
-def make_plots(full, low, per_class, paired, figures):
+def make_plots(full, low, paired, figures):
     try:
         import matplotlib
 
@@ -451,106 +449,39 @@ def make_plots(full, low, per_class, paired, figures):
     plt.close(fig)
 
 
-def write_report(path, runs, full, low, warnings, legacy_model_a):
-    lines = [
-        "# Segmentation experiments — 28-run results",
-        "",
-        "Generated from the original per-run JSON and per-case CSV files.",
-        "",
-    ]
-    if legacy_model_a:
-        lines += [
-            (
-                "**Analysis pipeline preview.** Model A uses the original Classic "
-                "3D U-Net. These results were used to check the analysis and the "
-                "generation of figures and tables. The comparison with the shared "
-                "ResEncL decoder will use the new Model A runs."
-            ),
-            "",
-        ]
-    lines += [
-        "## Full-data comparison (mean test Dice ± case-level std)",
-        "",
-        "| Dataset | A | B | C | D |",
-        "|---|---:|---:|---:|---:|",
-    ]
-    for ds in FULL_SIZES:
-        entries = {r["model"]: r for r in full if r["dataset"] == ds}
-        values = [
-            f"{fmt(entries[m]['mean_dice'])} ± {fmt(entries[m]['std_dice'])}"
-            for m in MODELS
-        ]
-        lines.append(f"| {ds.upper()} | " + " | ".join(values) + " |")
-    lines += ["", "## Label efficiency (test set)", ""]
-    for ds in FULL_SIZES:
-        lines += [
-            f"### {ds.upper()}",
-            "",
-            "| Labeled cases/sessions | A Dice | D Dice | D − A |",
-            "|---:|---:|---:|---:|",
-        ]
-        a = {
-            r["actual_train_cases"]: r
-            for r in full + low
-            if r["dataset"] == ds and r["model"] == "A"
-        }
-        d = {
-            r["actual_train_cases"]: r
-            for r in full + low
-            if r["dataset"] == ds and r["model"] == "D"
-        }
-        for n in sorted(set(a) & set(d)):
-            av, dv = a[n]["mean_dice"], d[n]["mean_dice"]
-            lines.append(f"| {n} | {fmt(av)} | {fmt(dv)} | {dv - av:+.4f} |")
-        lines.append("")
-    lines += [
-        "## Interpretation & caveats",
-        "",
-        "- A and D use different architectures, so D − A is not a causal estimate of pretraining alone.",
-        "- This study uses one low-data subset seed (0); these points are not averages across subset seeds.",
-        "- The same original test set is used at every labeled-data budget; differences are paired by test case.",
-        "- Mean Dice is an average over segmentation classes/cases as defined by the experiment evaluators.",
-        "- Numerical differences are descriptive, not evidence of statistical significance on their own.",
-        "- Test metrics must not be used to select new hyperparameters or checkpoints.",
-        "",
-        "## Data quality checks",
-        "",
-        f"- Expected experiments found: **{len(runs)}/28**.",
-        f"- Warnings: **{len(warnings)}**.",
-    ]
-    lines += [f"- {w}" for w in warnings]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"  REPORT: {path}")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--raw-root", type=Path, default=Path("results/raw"))
-    parser.add_argument("--out-root", type=Path, default=Path("results"))
+    parser.add_argument("--out-root", type=Path)
     parser.add_argument("--no-plot", action="store_true")
-    parser.add_argument(
+    model_a_options = parser.add_mutually_exclusive_group()
+    model_a_options.add_argument(
+        "--new-model-a",
+        action="store_true",
+        help="Use Model A runs with the shared ResEncL decoder.",
+    )
+    model_a_options.add_argument(
         "--legacy-model-a",
         action="store_true",
-        help="Label the report as an analysis preview using the original Classic U-Net.",
+        help="Rebuild the historical comparison using the original Classic U-Net.",
     )
     args = parser.parse_args()
+    new_model_a = not args.legacy_model_a
+    if args.out_root is None:
+        args.out_root = Path(
+            "results/shared_decoder" if new_model_a else "results/old_A"
+        )
+    if new_model_a:
+        MODEL_NAMES["A"] = "Plain encoder + ResEncL decoder from scratch"
     figures, tables = args.out_root / "figures", args.out_root / "tables"
     figures.mkdir(parents=True, exist_ok=True)
     tables.mkdir(parents=True, exist_ok=True)
-    runs, warnings = inspect_runs(args.raw_root)
+    runs, warnings = inspect_runs(args.raw_root, new_model_a)
     warnings.extend(shared_test_checks(runs))
     print(f"Loaded {len(runs)}/28 required experiments")
-    full, low, per_class, paired = build_tables(runs, tables)
+    full, low, paired = build_tables(runs, tables)
     if not args.no_plot:
-        make_plots(full, low, per_class, paired, figures)
-    write_report(
-        args.out_root / "RESULTS_SUMMARY.md",
-        runs,
-        full,
-        low,
-        warnings,
-        args.legacy_model_a,
-    )
+        make_plots(full, low, paired, figures)
     if warnings:
         print("\nData quality warnings (please review):")
         for w in warnings:

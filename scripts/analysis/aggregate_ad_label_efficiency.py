@@ -15,6 +15,7 @@ EXPECTED = {"feta": (48, 16, 128), "bobs": (42, 14, 160)}
 
 
 def collect(model, run):
+    """Validate split membership and collect per-run and per-class test metrics."""
     config = json.loads((run / "config.json").read_text(encoding="utf-8"))
     dataset, seed = config["dataset"], config["seed"]
     full_count, test_count, patch = EXPECTED[dataset]
