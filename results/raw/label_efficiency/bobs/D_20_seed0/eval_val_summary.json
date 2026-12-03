@@ -1,0 +1,52 @@
+{
+  "split": "val",
+  "num_cases": 15,
+  "dice_1": {
+    "mean": 0.8444493492616285,
+    "std": 0.028182389250358385,
+    "num_valid": 15
+  },
+  "dice_2": {
+    "mean": 0.8695338011195182,
+    "std": 0.022309891104305618,
+    "num_valid": 15
+  },
+  "dice_3": {
+    "mean": 0.8103441637811687,
+    "std": 0.03431852783022487,
+    "num_valid": 15
+  },
+  "dice_4": {
+    "mean": 0.9622918519522675,
+    "std": 0.005540361819604593,
+    "num_valid": 15
+  },
+  "dice_5": {
+    "mean": 0.9115611608323488,
+    "std": 0.016878581988452185,
+    "num_valid": 15
+  },
+  "dice_6": {
+    "mean": 0.9133577756921135,
+    "std": 0.012904917275518454,
+    "num_valid": 15
+  },
+  "dice_7": {
+    "mean": 0.855120902740071,
+    "std": 0.023560949487961353,
+    "num_valid": 15
+  },
+  "mean_dice": {
+    "mean": 0.8809512864827309,
+    "std": 0.0134936808018997,
+    "num_valid": 15
+  },
+  "model": "ssl3d_full_finetune",
+  "dataset": "bobs",
+  "checkpoint": "/home/bouattou/brain-mri-label-efficiency-outputs/label_efficiency/bobs/D_20_seed0/best.pt",
+  "checkpoint_sha256": "60b561ce04d890bfd147a2b7140dcca35a567df606fb5ace02f11d72b1489d71",
+  "best_epoch": 100,
+  "recorded_val_mean_dice": 0.8809512864827309,
+  "training_git_commit": "0e1356e36bb3f4da28530315dd904256873b09ee",
+  "evaluation_git_commit": "0e1356e36bb3f4da28530315dd904256873b09ee"
+}

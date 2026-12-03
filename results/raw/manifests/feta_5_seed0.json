@@ -1,0 +1,22 @@
+{
+  "dataset": "feta",
+  "split": "train",
+  "subset_seed": 0,
+  "target_cases": 5,
+  "num_cases": 5,
+  "num_participants": 5,
+  "participant_ids": [
+    "sub-024",
+    "sub-036",
+    "sub-051",
+    "sub-073",
+    "sub-078"
+  ],
+  "case_ids": [
+    "sub-024",
+    "sub-036",
+    "sub-051",
+    "sub-073",
+    "sub-078"
+  ]
+}
