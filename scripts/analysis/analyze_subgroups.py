@@ -5,7 +5,6 @@ from collections import defaultdict
 from statistics import mean
 
 import numpy as np
-
 from analyze_paired_differences import bootstrap, participant
 from generate_final_results import FULL_SIZES, save_csv
 
@@ -34,6 +33,7 @@ def fields(dataset, data, cases):
                 case,
                 {
                     "Age (weeks)": "<28" if age < 28 else "≥28",
+                    "age": age,
                     "Reconstruction": reconstructions.pop().upper(),
                     "Pathology": row["pathology"],
                 },
@@ -47,13 +47,20 @@ def fields(dataset, data, cases):
             subject, session, *_ = case.split("_")
             row = metadata[subject, session]
             age = float(row["age"])
-            yield case, {"Age (months)": "<5" if age < 5 else "≥5", "Sex": row["sex"]}
+            yield (
+                case,
+                {
+                    "Age (months)": "<5" if age < 5 else "≥5",
+                    "Sex": row["sex"],
+                    "age": age,
+                },
+            )
 
 
-def analyze(runs, data, tables, axes):
+def analyze(runs, data, tables, axes, quality=None):
     """Report exploratory subgroup scores and uncertainty with participant counts."""
     rng = np.random.default_rng(2027)
-    records = []
+    records, ages = [], []
     for (dataset, size), axis in zip(FULL_SIZES.items(), axes):
         scores = {
             model: {
@@ -64,6 +71,18 @@ def analyze(runs, data, tables, axes):
         }
         groups = defaultdict(list)
         for case, attributes in fields(dataset, data, sorted(scores["A"])):
+            ages.append(
+                dict(
+                    dataset=dataset,
+                    case_id=case,
+                    participant=participant(case),
+                    age=attributes.pop("age"),
+                    age_unit="weeks" if dataset == "feta" else "months",
+                    dice_D_minus_A=scores["D"][case] - scores["A"][case],
+                )
+            )
+            if quality and (rating := quality.get((dataset, case))):
+                attributes["Image quality"] = rating
             for field, value in attributes.items():
                 groups[field, value].append(case)
         labels = []
@@ -95,23 +114,24 @@ def analyze(runs, data, tables, axes):
                         ci95_high=high,
                     )
                 )
-                if model == "D-A":
+                if model != "D-A":
                     continue
-                color = "tab:blue" if model == "A" else "tab:red"
                 if low != "":
-                    axis.hlines(index + offset, low, high, color=color, linewidth=1)
+                    axis.hlines(
+                        index + offset, low, high, color="tab:blue", linewidth=1
+                    )
                 axis.scatter(
                     center,
                     index + offset,
-                    color=color,
-                    label=model if index == 0 else None,
+                    color="tab:blue",
                 )
         axis.set(
             yticks=range(len(labels)),
             yticklabels=labels,
-            xlabel="Mean test Dice",
+            xlabel="Mean paired test Dice difference (D − A)",
             title="FeTA" if dataset == "feta" else "BOBs",
         )
         axis.invert_yaxis()
-        axis.legend()
+        axis.axvline(0, color="0.5", linestyle="--", linewidth=1)
     save_csv(tables / "subgroup_metrics.csv", records, list(records[0]))
+    save_csv(tables / "age_differences.csv", ages, list(ages[0]))

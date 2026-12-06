@@ -35,7 +35,7 @@ from scripts.training.train_unet import (
     set_seed,
     validate,
 )
-from src.datasets.ssl3d_dataset import DATASET_IDS, SSL3DDataset
+from src.datasets.ssl3d_dataset import DATASET_IDS, SSL3DDataset, ssl3d_spacing
 from src.models.frozen_resencl import DEFAULT_CHECKPOINT, FrozenEncoderDecoder
 from src.training.inference import evaluate_prediction, predict_segmentation
 from src.training.losses import DiceCELoss
@@ -137,11 +137,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def final_evaluation(
     model: FrozenEncoderDecoder, args: argparse.Namespace, split: str
 ) -> dict[str, float]:
-    """Mean Dice and HD95 per foreground class over all volumes of a split."""
+    """Mean segmentation metrics per foreground class over the selected split."""
     dataset = SSL3DDataset(
         args.preprocessed_root, args.dataset, split, patch_size=None, sampling="center"
     )
     patch = (args.patch_size,) * 3
+    spacing = ssl3d_spacing(dataset.folder.parent)
     model.eval()
     per_case = []
     for i in range(len(dataset)):
@@ -156,7 +157,9 @@ def final_evaluation(
             not args.no_amp,
         )
         per_case.append(
-            evaluate_prediction(prediction, sample["mask"].numpy(), FOREGROUND_LABELS)
+            evaluate_prediction(
+                prediction, sample["mask"].numpy(), FOREGROUND_LABELS, spacing
+            )
         )
 
     summary: dict[str, float] = {"num_cases": len(per_case)}

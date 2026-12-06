@@ -2,17 +2,16 @@
 
 import argparse
 import math
+from collections import defaultdict
 from pathlib import Path
 from statistics import mean, median
 
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from matplotlib.patches import FancyBboxPatch
-
 import analyze_anatomical_classes
 import analyze_paired_differences
+import matplotlib.pyplot as plt
 from generate_final_results import (
     COLORS,
     FULL_SIZES,
@@ -25,6 +24,7 @@ from generate_final_results import (
     save_plot,
     shared_test_checks,
 )
+from matplotlib.patches import FancyBboxPatch
 
 
 def save(fig, figures, name):
@@ -130,7 +130,7 @@ def convergence(runs, figures):
 
 def case_selection(runs, tables):
     """Select typical and difficult cases using the mean score across all models."""
-    records, selection = [], []
+    records, selection, rankings = [], [], []
     for dataset, size in FULL_SIZES.items():
         cases = {
             model: {
@@ -144,6 +144,39 @@ def case_selection(runs, tables):
             for case in cases["A"]
         }
         ranked = sorted(scores, key=lambda case: (scores[case], case))
+        participants = defaultdict(list)
+        for case in scores:
+            participants[analyze_paired_differences.participant(case)].append(case)
+        participant_scores = []
+        for participant, sessions in participants.items():
+            delta = mean(
+                float(cases["D"][case]["mean_dice"])
+                - float(cases["A"][case]["mean_dice"])
+                for case in sessions
+            )
+            participant_scores.append(
+                (participant, sessions, mean(scores[c] for c in sessions), delta)
+            )
+        for group, key, keep in (
+            ("worst_pooled", lambda row: row[2], lambda row: True),
+            ("largest_gain", lambda row: -row[3], lambda row: row[3] > 0),
+            ("largest_loss", lambda row: row[3], lambda row: row[3] < 0),
+        ):
+            candidates = sorted(
+                filter(keep, participant_scores), key=lambda row: (key(row), row[0])
+            )
+            for rank, (person, sessions, pooled, delta) in enumerate(candidates[:3], 1):
+                rankings.append(
+                    dict(
+                        dataset=dataset,
+                        group=group,
+                        rank=rank,
+                        participant=person,
+                        cases="|".join(sorted(sessions)),
+                        pooled_dice=pooled,
+                        dice_D_minus_A=delta,
+                    )
+                )
         center = median(scores.values())
         typical = min(scores, key=lambda case: (abs(scores[case] - center), case))
         selection.extend(
@@ -173,6 +206,7 @@ def case_selection(runs, tables):
                 )
     save_csv(tables / "difficult_cases.csv", records, list(records[0]))
     save_csv(tables / "qualitative_selection.csv", selection, list(selection[0]))
+    save_csv(tables / "participant_rankings.csv", rankings, list(rankings[0]))
 
 
 def patch_geometry(data, tables, runs):
@@ -211,6 +245,7 @@ def main():
     parser.add_argument("--raw-root", type=Path, default=Path("results/raw"))
     parser.add_argument("--data-root", type=Path, default=Path("data"))
     parser.add_argument("--out-root", type=Path, default=Path("results/shared_decoder"))
+    parser.add_argument("--quality-csv", type=Path)
     parser.add_argument(
         "--with-local-data",
         action="store_true",
@@ -251,9 +286,20 @@ def main():
     if args.with_local_data:
         import analyze_subgroups
 
+        quality = {}
+        for row in load_csv(args.quality_csv) if args.quality_csv else []:
+            key = (row["dataset"], row["case_id"])
+            if (
+                key in quality
+                or row["quality"] not in ("good", "limited", "poor")
+                or key[0] not in FULL_SIZES
+                or key[1] not in runs[key[0], "full", "A", FULL_SIZES[key[0]]]["ids"]
+            ):
+                raise ValueError(f"Invalid or duplicate quality rating: {key}")
+            quality[key] = row["quality"]
         patch_geometry(args.data_root, tables, runs)
         fig, axes = plt.subplots(1, 2, figsize=(8.4, 3.8), layout="constrained")
-        analyze_subgroups.analyze(runs, args.data_root, tables, axes)
+        analyze_subgroups.analyze(runs, args.data_root, tables, axes, quality)
         save(fig, figures, "subgroup_performance")
 
 

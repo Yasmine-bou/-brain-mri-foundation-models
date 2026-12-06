@@ -23,6 +23,12 @@ from statistics import mean, stdev
 SIZES = (5, 10, 15, 20, 30)
 FULL_SIZES = {"feta": 48, "bobs": 42}
 MODELS = ("A", "B", "C", "D")
+SEGMENTATION_METRICS = {
+    "dice": "Dice",
+    "hd95": "HD95 (mm)",
+    "vs": "Volume similarity",
+    "assd": "ASSD (mm)",
+}
 MODEL_NAMES = {
     "A": "U-Net from scratch",
     "B": "Random frozen encoder + decoder",
@@ -234,6 +240,11 @@ def build_tables(runs, tables):
             "validation_std_dice": metric(info["validation"], "mean_dice", "std"),
             "source": (info["folder"] / "eval_test_summary.json").as_posix(),
         }
+        for name in ("hd95", "vs", "assd"):
+            values = [metric(s, f"{name}_{label}") for label in range(1, 8)]
+            finite = [value for value in values if value is not None]
+            entry[f"mean_{name}"] = mean(finite) if finite else None
+            entry[f"{name}_finite_classes"] = len(finite)
         if regime == "full":
             full.append(entry)
         else:
@@ -250,10 +261,11 @@ def build_tables(runs, tables):
                     "target_cases": target,
                     "actual_train_cases": info["actual_n"],
                     "class_id": class_id,
-                    "dice_mean": metric(s, k),
-                    "dice_std": metric(s, k, "std"),
-                    "hd95_mean": metric(s, f"hd95_{class_id}"),
-                    "hd95_std": metric(s, f"hd95_{class_id}", "std"),
+                    **{
+                        f"{name}_{field}": metric(s, f"{name}_{class_id}", field)
+                        for name in SEGMENTATION_METRICS
+                        for field in ("mean", "std")
+                    },
                 }
             )
     # Paired comparisons are computed only when matching subjects exist in both runs.
@@ -309,6 +321,11 @@ def build_tables(runs, tables):
         "test_cases",
         "mean_dice",
         "std_dice",
+        *(
+            field
+            for name in ("hd95", "vs", "assd")
+            for field in (f"mean_{name}", f"{name}_finite_classes")
+        ),
         "validation_mean_dice",
         "validation_std_dice",
         "source",
@@ -334,16 +351,17 @@ def build_tables(runs, tables):
             "target_cases",
             "actual_train_cases",
             "class_id",
-            "dice_mean",
-            "dice_std",
-            "hd95_mean",
-            "hd95_std",
+            *(
+                f"{name}_{field}"
+                for name in SEGMENTATION_METRICS
+                for field in ("mean", "std")
+            ),
         ],
     )
-    return full, low, paired
+    return full, low, paired, per_class
 
 
-def make_plots(full, low, paired, figures):
+def make_plots(full, low, paired, figures, per_class):
     try:
         import matplotlib
 
@@ -448,6 +466,43 @@ def make_plots(full, low, paired, figures):
     save_plot(fig, figures / "dice_gain_D_minus_A")
     plt.close(fig)
 
+    for dataset in FULL_SIZES:
+        fig, axes = plt.subplots(2, 2, figsize=(8, 5), layout="constrained")
+        for axis, (name, title) in zip(axes.flat, SEGMENTATION_METRICS.items()):
+            for model in MODELS:
+                rows = sorted(
+                    (
+                        row
+                        for row in per_class
+                        if row["dataset"] == dataset
+                        and row["regime"] == "full"
+                        and row["model"] == model
+                    ),
+                    key=lambda row: row["class_id"],
+                )
+                values = [row[f"{name}_mean"] for row in rows]
+                if any(value is not None for value in values):
+                    axis.plot(
+                        [row["class_id"] for row in rows],
+                        values,
+                        marker="o",
+                        color=COLORS[model],
+                        label=model,
+                    )
+            axis.set(title=title, xticks=range(1, 8), xlabel="Class ID")
+            if axis.lines:
+                axis.legend()
+            else:
+                axis.text(
+                    0.5,
+                    0.5,
+                    "No evaluated masks",
+                    ha="center",
+                    transform=axis.transAxes,
+                )
+        save_plot(fig, figures / f"{dataset}_metrics_per_structure")
+        plt.close(fig)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -479,9 +534,9 @@ def main():
     runs, warnings = inspect_runs(args.raw_root, new_model_a)
     warnings.extend(shared_test_checks(runs))
     print(f"Loaded {len(runs)}/28 required experiments")
-    full, low, paired = build_tables(runs, tables)
+    full, low, paired, per_class = build_tables(runs, tables)
     if not args.no_plot:
-        make_plots(full, low, paired, figures)
+        make_plots(full, low, paired, figures, per_class)
     if warnings:
         print("\nData quality warnings (please review):")
         for w in warnings:

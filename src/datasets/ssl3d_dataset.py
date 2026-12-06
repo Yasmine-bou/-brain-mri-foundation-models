@@ -62,6 +62,26 @@ import torch
 from torch.utils.data import Dataset
 
 from src.datasets.subset_manifest import participant_id
+
+
+def ssl3d_configuration(dataset_root: Path) -> dict:
+    """Read the full-resolution configuration used to preprocess the splits."""
+    plans = sorted(dataset_root.glob("ptPlans__*.json"))
+    if len(plans) != 1:
+        raise FileNotFoundError(
+            f"Expected one ptPlans__*.json in {dataset_root}, found {plans}"
+        )
+    return json.loads(plans[0].read_text())["configurations"]["3d_fullres"]
+
+
+def ssl3d_spacing(dataset_root: Path) -> tuple[float, float, float]:
+    """Read the test grid spacing in array-axis order, in millimeters."""
+    spacing = tuple(ssl3d_configuration(dataset_root)["spacing"])
+    if len(spacing) != 3 or any(not np.isfinite(v) or v <= 0 for v in spacing):
+        raise ValueError(f"Invalid SSL3D spacing in {dataset_root}: {spacing}")
+    return spacing
+
+
 # Dataset configuration
 
 # Map user-friendly dataset names to their preprocessed folder names.

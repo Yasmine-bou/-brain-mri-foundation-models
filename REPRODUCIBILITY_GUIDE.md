@@ -154,3 +154,101 @@ initializer path inside that environment.
 
     python -m scripts.tests.test_frozen_encoder --checkpoint "$SSL3D_CHECKPOINT"
     python -m scripts.tests.test_ssl3d_integration --checkpoint "$SSL3D_CHECKPOINT"
+## Analyses finales avec le décodeur partagé
+
+Depuis la racine du dépôt, ajoute le dépôt au chemin Python avec
+`export PYTHONPATH="$PWD"` (Bash) ou `$env:PYTHONPATH = (Get-Location).Path`
+(PowerShell). Utilise un environnement avec NumPy, SciPy, Matplotlib et Blosc2.
+
+```bash
+python scripts/analysis/generate_final_results.py
+python scripts/analysis/generate_supplementary_results.py --with-local-data
+python scripts/analysis/analyze_computational_cost.py
+```
+
+- Les analyses sélectionnent A dans `results/raw/new_model_A` et B/C/D dans
+  `results/raw/full_data`. Les six tests appariés utilisent toutes les
+  permutations de signes par participant, avec un signe commun à toutes les
+  sessions BOBs d'un même nourrisson. Les participants doivent être
+  indépendants et les différences doivent être conjointement symétriques par
+  participant sous l'hypothèse nulle. Ces hypothèses reposent sur le plan
+  d'étude et ne sont pas vérifiables à partir des seuls CSV. Le bootstrap
+  percentile utilise 20 000 tirages de participants et conserve toutes leurs
+  sessions pour estimer la moyenne pondérée par session. Les IC à 95 % sont
+  individuels. Holm corrige les six p-values. L'inférence concerne les
+  checkpoints obtenus avec le seed disponible. Un résultat non significatif
+  laisse la différence incertaine, et la pertinence clinique s'évalue séparément.
+- Les évaluateurs A/B/C/D écrivent Dice, HD95, VS et ASSD dans leurs fichiers
+  test habituels. Le script principal lit ces fichiers et construit les
+  tableaux et figures. Le Dice global est la moyenne des Dice par cas,
+  utilisée aussi pour les tests statistiques. Pour HD95, VS et ASSD, le
+  tableau global moyenne d'abord les cas finis par classe, puis les classes
+  de poids égal. VS vaut
+  `1 - abs(Vpred - Vref) / (Vpred + Vref)`. Une classe absente des deux
+  masques donne NaN. Une absence d'un seul côté donne VS = 0 et une distance
+  infinie. L'ASSD moyenne les distances des voxels de frontière dans les deux
+  directions, pondérées par le nombre de voxels de frontière. L'espacement
+  provient du plan SSL3D après rééchantillonnage. Les voxels `-1` de la
+  référence sont traités comme fond, comme lors de l'évaluation archivée.
+  Les évaluations archivées sans VS ni ASSD apparaissent avec des cellules
+  vides pour ces métriques. Pour B et C sur BOBs, VS et ASSD ont été intégrés
+  aux fichiers test existants à partir des masques archivés après vérification
+  de la forme, des labels et du Dice par classe.
+- Les classements regroupent les sessions BOBs par nourrisson et ne listent
+  que les gains strictement positifs ou les pertes strictement négatives
+  dans leurs catégories respectives. Les sous-groupes comparent D−A et sont
+  exploratoires. Les différences individuelles selon l'âge sont dans
+  `age_differences.csv`. Pour ajouter la qualité d'image, faire relire les
+  volumes sans montrer les scores ni les prédictions. Examiner les trois
+  plans avec le même réglage de contraste et noter le flou, le bruit et
+  les artefacts. Employer `good` si les frontières restent lisibles,
+  `limited` si certaines frontières sont difficiles à suivre, et `poor`
+  si une région entière présente des frontières difficiles à discerner.
+  Conserver le lecteur et le motif du classement dans les colonnes du CSV
+  `dataset,case_id,quality,reader,reason`, puis passer `--quality-csv`.
+  Documenter les notes manquantes et les désaccords dans le rapport.
+  La commande `python scripts/analysis/visualize_segmentations.py --quality-review`
+  crée les planches locales à relire, avec trois coupes centrales par cas et
+  un affichage entre les percentiles 1 et 99 des intensités non nulles.
+- Le coût d'entraînement additionne les durées d'époque archivées, validation
+  périodique comprise. L'option `--hardware-csv` accepte
+  `dataset,model,gpu,gpu_count,source` avec une référence au log ou à Slurm.
+  Les GPU-heures portent sur les époques enregistrées. Comparer les temps
+  entre modèles uniquement sur le même GPU et avec des conditions équivalentes.
+
+### Exporter les masques manquants et mesurer l'inférence
+
+Dans l'environnement du cluster, utiliser les checkpoints full-data
+originaux et des dossiers de sortie neufs. Les commandes suivantes
+supposent que les chemins de checkpoints et de données sont définis.
+
+```bash
+python -m scripts.training.evaluate_unet --run-dir "$RUN_A" --preprocessed-root "$DATA" --split test --out-dir "$OUT/A" --save-predictions --benchmark
+python -m scripts.training.export_frozen_predictions --checkpoint "$BEST_B" --preprocessed-root "$DATA" --out-dir "$OUT/B" --save-predictions --benchmark
+python -m scripts.training.export_frozen_predictions --checkpoint "$BEST_C" --pretrained-encoder "$SSL3D" --preprocessed-root "$DATA" --out-dir "$OUT/C" --save-predictions --benchmark
+python -m scripts.training.evaluate_finetune --run-dir "$RUN_D" --preprocessed-root "$DATA" --split test --out-dir "$OUT/D" --save-predictions --benchmark
+```
+
+Utiliser le même GPU et le même conteneur pour A/B/C/D d'un dataset.
+Le chronométrage inclut la fenêtre glissante et les transferts de
+l'inférence, après un volume d'échauffement. Il exclut la lecture des
+données, l'écriture des masques et le calcul des métriques. Pour chaque
+dataset, ranger les JSON sous `<timing-root>/<dataset>/<model>/` puis passer
+`--timing-root` à l'analyse du coût. Elle vérifie les cas et les conditions
+enregistrées avant de comparer les temps.
+
+Ranger les fichiers NPZ sous `outputs/predictions/<dataset>/<model>/`.
+Pour A et D, prendre les archives dans le sous-dossier `predictions_test`
+des sorties ci-dessus. Pour B et C, les archives sont directement dans le
+dossier de sortie. La commande ci-dessous utilise la même coupe pour l'IRM,
+la référence et les quatre prédictions. `--plane` choisit l'axe du tableau
+prétraité. Pour choisir des cas du classement, donner un CSV
+`dataset,role,case_id` avec `--selection`.
+
+```bash
+python scripts/analysis/visualize_segmentations.py --prediction-root outputs/predictions
+```
+
+Conserver les masques et les figures dérivées de l'IRM sur un stockage
+autorisé. Dans le rapport, distinguer D−A de l'effet isolé du
+préentraînement et interpréter FeTA et BOBs comme deux tâches distinctes.

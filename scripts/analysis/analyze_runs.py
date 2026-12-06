@@ -33,7 +33,11 @@ def summarize_cases(run, split, rows):
     summary = []
     for metric in [
         "mean_dice",
-        *(f"{kind}_{label}" for kind in ("dice", "hd95") for label in range(1, 8)),
+        *(
+            f"{kind}_{label}"
+            for kind in ("dice", "hd95", "vs", "assd")
+            for label in range(1, 8)
+        ),
     ]:
         if metric not in rows[0]:
             continue
@@ -83,8 +87,26 @@ def plot_run(destination, curves, split_rows):
         plt.close(fig)
 
     for split, rows in split_rows.items():
-        fig, axes = plt.subplots(1, 2, figsize=(7, 2.8), layout="constrained")
-        for axis, kind, label in zip(axes, ("dice", "hd95"), ("Dice", "HD95 (mm)")):
+        metrics = [
+            (kind, name)
+            for kind, name in (
+                ("dice", "Dice"),
+                ("hd95", "HD95 (mm)"),
+                ("vs", "Volume similarity"),
+                ("assd", "ASSD (mm)"),
+            )
+            if any(f"{kind}_{label}" in rows[0] for label in range(1, 8))
+        ]
+        if not metrics:
+            continue
+        fig, axes = plt.subplots(
+            1,
+            len(metrics),
+            figsize=(3.5 * len(metrics), 2.8),
+            layout="constrained",
+            squeeze=False,
+        )
+        for axis, (kind, label) in zip(axes[0], metrics):
             samples = {}
             for tissue in range(1, 8):
                 key = f"{kind}_{tissue}"

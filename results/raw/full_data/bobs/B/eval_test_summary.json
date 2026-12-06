@@ -66,5 +66,118 @@
   "mean_dice": {
     "mean": 0.8602059443313219,
     "std": 0.014484560193254873
-  }
+  },
+  "vs_1": {
+    "mean": 0.9476198953299935,
+    "std": 0.036912521344618775,
+    "num_valid": 14,
+    "num_nonfinite": 0,
+    "num_nan": 0,
+    "num_inf": 0
+  },
+  "assd_1": {
+    "mean": 0.5710475230542882,
+    "std": 0.12402872491185557,
+    "num_valid": 14,
+    "num_nonfinite": 0,
+    "num_nan": 0,
+    "num_inf": 0
+  },
+  "vs_2": {
+    "mean": 0.9499053024726093,
+    "std": 0.036261556792364626,
+    "num_valid": 14,
+    "num_nonfinite": 0,
+    "num_nan": 0,
+    "num_inf": 0
+  },
+  "assd_2": {
+    "mean": 0.6476025334707457,
+    "std": 0.18539170800268504,
+    "num_valid": 14,
+    "num_nonfinite": 0,
+    "num_nan": 0,
+    "num_inf": 0
+  },
+  "vs_3": {
+    "mean": 0.9319823991264418,
+    "std": 0.04694083628915008,
+    "num_valid": 14,
+    "num_nonfinite": 0,
+    "num_nan": 0,
+    "num_inf": 0
+  },
+  "assd_3": {
+    "mean": 0.5822306831269686,
+    "std": 0.11262516023074644,
+    "num_valid": 14,
+    "num_nonfinite": 0,
+    "num_nan": 0,
+    "num_inf": 0
+  },
+  "vs_4": {
+    "mean": 0.9899894272684503,
+    "std": 0.008997267206292452,
+    "num_valid": 14,
+    "num_nonfinite": 0,
+    "num_nan": 0,
+    "num_inf": 0
+  },
+  "assd_4": {
+    "mean": 0.5786417873422813,
+    "std": 0.08070212871264945,
+    "num_valid": 14,
+    "num_nonfinite": 0,
+    "num_nan": 0,
+    "num_inf": 0
+  },
+  "vs_5": {
+    "mean": 0.9783605221349525,
+    "std": 0.01731691979538299,
+    "num_valid": 14,
+    "num_nonfinite": 0,
+    "num_nan": 0,
+    "num_inf": 0
+  },
+  "assd_5": {
+    "mean": 0.6610529068019336,
+    "std": 0.07431318271766559,
+    "num_valid": 14,
+    "num_nonfinite": 0,
+    "num_nan": 0,
+    "num_inf": 0
+  },
+  "vs_6": {
+    "mean": 0.9756095476793248,
+    "std": 0.016963864236339766,
+    "num_valid": 14,
+    "num_nonfinite": 0,
+    "num_nan": 0,
+    "num_inf": 0
+  },
+  "assd_6": {
+    "mean": 0.5964931473056222,
+    "std": 0.0825063974305756,
+    "num_valid": 14,
+    "num_nonfinite": 0,
+    "num_nan": 0,
+    "num_inf": 0
+  },
+  "vs_7": {
+    "mean": 0.9680704127705893,
+    "std": 0.021492257549113675,
+    "num_valid": 14,
+    "num_nonfinite": 0,
+    "num_nan": 0,
+    "num_inf": 0
+  },
+  "assd_7": {
+    "mean": 0.6308192766193018,
+    "std": 0.14693714497604074,
+    "num_valid": 14,
+    "num_nonfinite": 0,
+    "num_nan": 0,
+    "num_inf": 0
+  },
+  "vs_assd_source": "Archived test masks verified against per-class Dice; 1 mm SSL3D grid"
 }

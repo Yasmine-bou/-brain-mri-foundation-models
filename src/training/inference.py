@@ -17,7 +17,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from src.metrics.segmentation_metrics import dice_score, hd95_score
+from src.metrics.segmentation_metrics import evaluate_segmentation
 
 
 def _gaussian_weight(
@@ -141,20 +141,23 @@ def evaluate_prediction(
     spacing: tuple[float, float, float] = (1.0, 1.0, 1.0),
     compute_hd95: bool = True,
 ) -> dict[str, float]:
-    """Dice (and HD95) per label for one volume.
+    """Dice, VS, HD95 and ASSD per label for one volume.
 
     Ground-truth -1 (background outside the image signal) is mapped to 0, so
     tissue predicted there counts as a false positive.
 
     Returns:
-        {"dice_<label>": ..., "hd95_<label>": ..., "mean_dice": ...}
+        Per-label metrics and mean foreground Dice for checkpoint selection.
     """
     target = np.where(target == -1, 0, target)
-    results: dict[str, float] = {}
-    for label in labels:
-        results[f"dice_{label}"] = dice_score(prediction, target, label)
-        if compute_hd95:
-            results[f"hd95_{label}"] = hd95_score(prediction, target, label, spacing)
+    by_label = evaluate_segmentation(
+        prediction, target, labels, spacing, compute_distances=compute_hd95
+    )
+    results = {
+        f"{metric}_{label}": value
+        for label, metrics in by_label.items()
+        for metric, value in metrics.items()
+    }
     results["mean_dice"] = float(
         np.nanmean([results[f"dice_{label}"] for label in labels])
     )

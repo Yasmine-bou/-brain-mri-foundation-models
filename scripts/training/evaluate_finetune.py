@@ -26,17 +26,28 @@ from scripts.training.train_unet import (
     NUM_CLASSES,
     set_seed,
 )
-from src.datasets.ssl3d_dataset import SSL3DDataset
+from src.datasets.ssl3d_dataset import SSL3DDataset, ssl3d_spacing
+from src.metrics.segmentation_metrics import summarize_metrics
 from src.models.finetuned_resencl import FinetuneEncoderDecoder
 from src.training.inference import (
     evaluate_prediction,
-    predict_segmentation,
 )
+from src.training.inference_benchmark import save_timings, timed_prediction
 
 
 def parse_args():
     """Read the run directory, evaluation split and portable path overrides."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        help="Write to a new directory instead of the training run.",
+    )
+    parser.add_argument(
+        "--benchmark",
+        action="store_true",
+        help="Record warmed inference times in --out-dir.",
+    )
 
     parser.add_argument(
         "--run-dir",
@@ -90,34 +101,12 @@ def git_commit() -> str:
         return "unknown"
 
 
-def summarize_metrics(rows, split):
-    """Compute mean and standard deviation over cases."""
-    summary = {
-        "split": split,
-        "num_cases": len(rows),
-    }
-
-    metric_names = [key for key in rows[0] if key != "case_id"]
-
-    for key in metric_names:
-        values = np.asarray(
-            [float(row[key]) for row in rows if np.isfinite(float(row[key]))],
-            dtype=np.float64,
-        )
-
-        summary[key] = {
-            "mean": float(np.mean(values)) if len(values) else None,
-            "std": float(np.std(values)) if len(values) else None,
-            "num_valid": int(len(values)),
-        }
-
-    return summary
-
-
 @torch.no_grad()
 def main():
     """Restore both fine-tuned components and evaluate full volumes."""
     args = parse_args()
+    if args.benchmark and args.out_dir is None:
+        raise ValueError("--benchmark requires --out-dir")
 
     run_dir = args.run_dir.resolve()
     config_path = run_dir / "config.json"
@@ -196,12 +185,21 @@ def main():
     )
 
     patch_size = int(config["patch_size"])
+    spacing = (
+        ssl3d_spacing(dataset.folder.parent)
+        if args.split == "test"
+        else (1.0, 1.0, 1.0)
+    )
     patch = (patch_size,) * 3
 
     overlap = float(config["val_overlap"])
     use_amp = device.type == "cuda" and not config["no_amp"]
 
-    predictions_dir = run_dir / f"predictions_{args.split}"
+    out = args.out_dir or run_dir
+    if args.out_dir:
+        out.mkdir(parents=True, exist_ok=False)
+    timings = {} if args.benchmark else None
+    predictions_dir = out / f"predictions_{args.split}"
 
     if args.save_predictions:
         predictions_dir.mkdir(
@@ -218,7 +216,9 @@ def main():
 
         case_id = dataset.images[index].name.removesuffix(".b2nd")
 
-        prediction = predict_segmentation(
+        prediction = timed_prediction(
+            timings,
+            case_id,
             model,
             sample["image"],
             patch,
@@ -235,6 +235,7 @@ def main():
             ground_truth,
             FOREGROUND_LABELS,
             compute_hd95=(args.split == "test"),
+            spacing=spacing,
         )
 
         row = {
@@ -262,7 +263,7 @@ def main():
 
     # -------------------------------------------------- outputs
 
-    cases_path = run_dir / f"eval_{args.split}_cases.csv"
+    cases_path = out / f"eval_{args.split}_cases.csv"
 
     with cases_path.open("w", newline="") as f:
         writer = csv.DictWriter(
@@ -287,9 +288,12 @@ def main():
         }
     )
 
-    summary_path = run_dir / f"eval_{args.split}_summary.json"
+    summary_path = out / f"eval_{args.split}_summary.json"
 
     summary_path.write_text(json.dumps(summary, indent=2))
+    save_timings(
+        out / "inference_timings.json", timings, patch, overlap, device, use_amp
+    )
 
     print("\n=== EVALUATION COMPLETE ===")
     print("Cases:", len(rows))
