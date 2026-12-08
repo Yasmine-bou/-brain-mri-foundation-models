@@ -28,7 +28,7 @@ short = lambda m: m.replace("xp_", "").replace("_seed0", "")
 
 # ---------------------------------------------------------------- overlays
 colors = ["#00000000", "#e6194b", "#3cb44b", "#ffe119", "#4363d8", "#f58231",
-          "#911eb4", "#46f0f0"]  # 0 fond transparent ; 5 = cervelet (orange)
+          "#911eb4", "#46f0f0"]  # 0 = transparent background; 5 = cerebellum (orange)
 cmap = ListedColormap(colors)
 fig, ax = plt.subplots(len(models) + 1, len(cases), figsize=(2.1 * len(cases), 2.1 * (len(models) + 1)))
 for j, case in enumerate(cases):
