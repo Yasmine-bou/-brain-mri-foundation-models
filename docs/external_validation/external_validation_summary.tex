@@ -1,0 +1,272 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+% Marks passages waiting for the last results (models A and D).
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TO COMPLETE: #1]}}}
+
+% Include a figure if the file exists, otherwise a placeholder box
+% (the report compiles even before the PNGs are put in figures/).
+\newcommand{\figorfallback}[2]{%
+  \IfFileExists{#1}{\includegraphics[width=#2\linewidth]{#1}}%
+  {\fbox{\parbox{#2\linewidth}{\centering\vspace{2cm}Missing figure: \texttt{\detokenize{#1}}\vspace{2cm}}}}}
+
+\title{External validation of models B and C\\
+\large Test on another cohort (LFC), plus robustness across FeTA reconstruction pipelines}
+\author{Florent Guesde}
+\date{December 8, 2026}
+
+\begin{document}
+\maketitle
+
+\section{Question we want to answer}
+
+The reviewers asked us to test the models on brains from another cohort. Models B (frozen \emph{random} ResEncL encoder) and C (frozen \emph{pretrained} SSL3D ResEncL encoder), both with a trained decoder, had so far been trained and evaluated on FeTA only.
+
+\begin{enumerate}
+  \item \textbf{Main question.} What do B and C give on brains from another cohort, the public LFC dataset, which is independent of FeTA?
+  \item \textbf{Additional question.} How much do we lose when the test images come from a different FeTA reconstruction pipeline than the training images, and does pretraining (C compared with B) make the model more robust to this change?
+\end{enumerate}
+
+\section{Data}
+
+\subsection{External cohort: LFC}
+
+LFC is a public dataset of 3D T2 fetal cerebellum MRI: $300$ cases reconstructed at $0.6$\,mm isotropic, gestational age $24$ to $38$ weeks, with annotated anatomical landmarks (Gong et al., \emph{IEEE JBHI} 2025~\cite{gong2025}).
+We downloaded the \texttt{lfc\_train} folder ($120$ cases).
+The dataset provides \emph{landmarks} (six points per case, endpoints of three measurements: transverse cerebellar diameter TCD, height of the vermis HDV, anteroposterior diameter of the vermis ADV) but \textbf{no tissue segmentation}.
+This fixes the kind of test that is possible:
+\begin{itemize}
+  \item we \emph{cannot} compute a Dice against ground truth on LFC;
+  \item we can compare a \emph{measurement} derived from our segmentation (cerebellar width) with the reference measurement (TCD), compare the models with each other, and inspect the segmentations visually.
+\end{itemize}
+
+\paragraph{Subject selection.}
+Among the $120$ cases we kept $8$ subjects (numbers $25$, $199$, $253$, $364$, $523$, $723$, $958$, $1040$): for each gestational-age group in the range shared with FeTA ($24$ to $35$ weeks), the one with the lowest noise ratio. The noise ratio is the standard deviation of the noise (median of neighbouring-voxel differences, a robust estimator) divided by the median brain intensity.
+Their reference \texttt{L\_3} ranges from $26.7$ to $48.2$\,mm:
+\begin{center}
+\begin{tabular}{lcccccccc}
+\toprule
+Subject & 25 & 199 & 253 & 364 & 523 & 723 & 958 & 1040 \\
+\texttt{L\_3} (mm) & 26.7 & 29.7 & 29.4 & 30.0 & 33.2 & 38.1 & 43.6 & 48.2 \\
+\bottomrule
+\end{tabular}
+\end{center}
+This \emph{manual selection on image quality} makes the test more favourable than a random draw.
+
+\paragraph{Which landmark file is the TCD?}
+The dataset card defines the three measurements but does not say which of the six files \texttt{L\_1}\ldots\texttt{L\_6} is which.
+We use \texttt{L\_3} as the TCD, by inference: it lies along the left-right axis, its endpoints fall on the lateral edges of the cerebellum in our montages, and its length grows from $26$ to $48$\,mm with age. To be confirmed in the paper~\cite{gong2025} before publication; in this report we therefore write ``\texttt{L\_3}, interpreted as the TCD''.
+
+\subsection{FeTA and its two reconstruction pipelines}
+
+The 80 subjects of FeTA 2.0 were reconstructed into 3D volumes from stacks of 2D slices with two different methods: MIAL (sub-001 to 040) and Simple IRTK (sub-041 to 080)~\cite{payette2021,synthmr}.
+According to the literature, the IRTK volumes have an isotropic resolution of $0.8594$\,mm, whereas the MIAL volumes were reconstructed at $0.5$\,mm and then resampled to $0.8$\,mm, and their annotations were refined~\cite{synthmr}.
+The FeTA 2024 challenge reported that the choice of reconstruction software has a substantial effect on segmentation performance~\cite{zalevskyi2025}.
+We use the official FeTA split, which is balanced across the two pipelines: $24$ training, $8$ validation and $8$ test volumes per pipeline.
+
+\section{Protocol}
+
+\subsection{Models}
+
+Four models, seed~0: B and C, each trained on MIAL only and on IRTK only, using the $24$ official training subjects of the source pipeline.
+Recipe (identical to our first $24$ runs): $160^3$ patches, nnU-Net augmentation, AdamW (lr $10^{-4}$, weight decay $3\cdot10^{-5}$), polynomial learning-rate schedule, Dice + cross-entropy loss, $100$ epochs of $250$ iterations. The best checkpoint is selected on the validation set of the source pipeline only.
+Outputs have $8$ classes (background and the $7$ FeTA labels: extra-axial fluid, grey matter, white matter, ventricles, cerebellum, deep grey matter, brainstem).
+
+\subsection{Test on LFC}
+
+\begin{enumerate}
+  \item \textbf{Preprocessing identical to FeTA.} LFC images are put in RAS orientation and run through the FeTA nnU-Net preprocessing (same plans file: resampling to $1$\,mm, z-score normalization with mask), with nothing rewritten; it is therefore the same path as for FeTA images.
+  \item \textbf{Inference.} Sliding window of $160^3$ patches with $0.5$ overlap, with the same inference code as for FeTA. The four models are applied to the $8$ subjects. No model has seen LFC; nothing is tuned on LFC.
+  \item \textbf{Cerebellum measurement.} For each prediction we take the largest connected component of the cerebellum label and measure its left-right extent (in mm, inclusive voxels); we compare it with \texttt{L\_3}. Bias = mean(predicted $-$ reference); mean absolute error (MAE); Pearson correlation. We also report the cerebellum volume.
+  \item \textbf{Agreement between models.} Mean Dice between pairs of models (labels $1$ to $7$, and cerebellum alone), averaged over the $8$ subjects. This is agreement, not accuracy.
+  \item \textbf{Visual check.} One axial slice per subject, at the centre of the consensus cerebellum, with the raw image and the four segmentations.
+\end{enumerate}
+
+\subsection{Test across FeTA pipelines}
+
+Each model is scored exactly once on the test set of each pipeline ($8$ volumes), in-domain and out-of-domain; per-volume scores are saved.
+Statistics: paired bootstrap over volumes ($10{,}000$ resamples, $95\%$ percentile confidence intervals), exact sign-flip permutation test ($2^8$ configurations), Holm correction within each family of comparisons. The resampling unit is the test volume.
+
+\section{Main result: the external cohort LFC}
+
+\subsection{Cerebellar width against the reference}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{llcccc}
+\toprule
+Trained on & Encoder & Bias (mm) & MAE (mm) & Corr.\ $r$ & $n$ \\
+\midrule
+MIAL & C (pretrained) & $+0.76$ & $0.90$ & $0.993$ & $8$ \\
+MIAL & B (random)     & $-0.24$ & $0.76$ & $0.996$ & $8$ \\
+IRTK & C (pretrained) & $-0.24$ & $0.83$ & $0.992$ & $8$ \\
+IRTK & B (random)     & $+0.01$ & $0.63$ & $0.993$ & $8$ \\
+\bottomrule
+\end{tabular}
+\caption{Predicted left-right cerebellar width against \texttt{L\_3} (interpreted as the TCD), on $8$ LFC subjects with TCD from $26.7$ to $48.2$\,mm. MAE = mean absolute error.}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\figorfallback{figures/lfc_tcd.png}{0.75}
+\caption{Predicted cerebellar width against \texttt{L\_3}, four models, $8$ LFC subjects; the diagonal is $y=x$.}
+\end{figure}
+
+The four models follow the diagonal over the whole range ($27$ to $48$\,mm) and cannot be told apart by eye.
+The measurement is made on $1$\,mm voxels (inclusive), so an error of about $1$\,mm is the floor of the method: the differences in bias between models ($0.01$ to $0.76$\,mm) are at the scale of the resolution, and with $8$ subjects we neither rank the models nor run a test between them on this criterion.
+What these numbers do say: cerebellar size is recovered well on another cohort, over a size range close to a factor of $2$, and without any tuning.
+
+\subsection{Agreement between models}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{llcc}
+\toprule
+Model 1 & Model 2 & Dice labels $1$--$7$ & Cerebellum Dice \\
+\midrule
+\multicolumn{4}{l}{\emph{Same training pipeline (pretrained versus random)}}\\
+IRTK, C & IRTK, B & $0.856$ & $0.934$ \\
+MIAL, C & MIAL, B & $0.813$ & $0.892$ \\
+\midrule
+\multicolumn{4}{l}{\emph{Different training pipelines}}\\
+IRTK, C & MIAL, C & $0.748$ & $0.887$ \\
+IRTK, C & MIAL, B & $0.740$ & $0.873$ \\
+IRTK, B & MIAL, C & $0.734$ & $0.877$ \\
+IRTK, B & MIAL, B & $0.753$ & $0.876$ \\
+\bottomrule
+\end{tabular}
+\caption{Mean Dice between the predictions of two models, averaged over the $8$ LFC subjects.}
+\end{table}
+
+Two models trained on the same FeTA pipeline agree more ($0.81$ to $0.86$) than two that were not ($0.73$ to $0.75$); the first pairs differ by encoder, the second by training pipeline first of all.
+On LFC, the source pipeline therefore influences the segmentation more than the nature (pretrained or random) of the frozen encoder. Agreement on the cerebellum alone is higher ($0.87$ to $0.93$), in line with the previous point.
+
+\subsection{Visual check}
+
+\begin{figure}[h]
+\centering
+\figorfallback{figures/lfc_overlay.png}{0.98}
+\caption{One axial slice per LFC subject (sorted by increasing TCD). Top row: raw image; then the four models. Colours: $1$ red, $2$ green, $3$ yellow, $4$ blue, $5$ orange (cerebellum), $6$ purple, $7$ cyan.}
+\end{figure}
+
+Qualitative observations (not quantified, not tested):
+\begin{itemize}
+  \item overall anatomy looks plausible for the four models on most subjects;
+  \item subject $199$ (milky-looking contrast): label $1$ (extra-axial fluid) invades the brain for several models;
+  \item subject $25$: false positives outside the brain for the pretrained models;
+  \item subjects $723$ and $958$: fragmented white-matter patches for the models trained on MIAL.
+\end{itemize}
+
+\subsection{What this test does not show}
+
+\begin{itemize}
+  \item \textbf{It only validates the cerebellum}, through a width measurement. The other tissues are judged only visually, for lack of a reference segmentation.
+  \item \textbf{It is not a Dice.} A correct width does not imply good volume overlap.
+  \item \textbf{Sample size and selection.} $8$ subjects chosen for low noise: on noisier cases, results may be worse.
+  \item \textbf{Resolution.} The reference was placed on $0.6$\,mm images; our measurement uses $1$\,mm voxels.
+  \item \textbf{Definition of the reference.} \texttt{L\_3} as the TCD is an inference (see above), supported by segment lengths and by the four models agreeing to within $1$\,mm.
+  \item \textbf{Causes of a domain shift.} We do not separate here the effect of contrast, original resolution, acquisition centre or annotation style.
+\end{itemize}
+
+\section{Additional results: robustness across FeTA pipelines}
+
+These are the results we had already obtained. Here ground truth exists, so we can measure a Dice and run statistical tests.
+
+\subsection{Validation and test scores}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{llccc}
+\toprule
+Trained on & Encoder & Best val. & Test MIAL & Test IRTK \\
+\midrule
+MIAL & C (pretrained) & 0.763 & \textbf{0.769} & 0.763 \\
+MIAL & B (random)     & 0.758 & \textbf{0.765} & 0.733 \\
+IRTK & C (pretrained) & 0.871 & 0.590 & \textbf{0.858} \\
+IRTK & B (random)     & 0.870 & 0.567 & \textbf{0.859} \\
+\bottomrule
+\end{tabular}
+\caption{Mean Dice (8 volumes). Bold: in-domain (same pipeline for training and testing). In-domain test scores are close to the validation scores.}
+\end{table}
+
+The test volumes differ between MIAL and IRTK, so we never compare two pipelines on different volumes. The comparisons below use \emph{the same test volumes} for the model at home and the model coming from the other pipeline.
+
+\subsection{Loss due to the pipeline change}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{llccc}
+\toprule
+Test volumes & Encoder & Mean Dice loss & $95\%$ CI & $p$ (Holm) \\
+\midrule
+MIAL & C & 0.179 & [0.068, 0.309] & 0.031 \\
+MIAL & B & 0.198 & [0.074, 0.341] & 0.031 \\
+IRTK & C & 0.095 & [0.078, 0.116] & 0.031 \\
+IRTK & B & 0.127 & [0.096, 0.169] & 0.031 \\
+\bottomrule
+\end{tabular}
+\caption{Loss = in-domain Dice $-$ out-of-domain Dice on the same 8 volumes. The loss is positive on all 8 volumes in all 4 cases; $p=0.0078$ is the smallest value possible with 8 volumes.}
+\end{table}
+
+\subsection{Effect of pretraining}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{llcccc}
+\toprule
+Test & Condition & C $-$ B & $95\%$ CI & Volumes where C wins & $p$ (Holm) \\
+\midrule
+MIAL & in-domain      & $+0.003$ & [$-0.002$, $0.009$] & 5/8 & 0.63 \\
+MIAL & out-of-domain  & $+0.022$ & [0.001, 0.049]      & 6/8 & 0.40 \\
+IRTK & in-domain      & $-0.001$ & [$-0.004$, $0.002$] & 3/8 & 0.63 \\
+IRTK & out-of-domain  & $+0.031$ & [0.015, 0.055]      & 8/8 & 0.031 \\
+\bottomrule
+\end{tabular}
+\caption{Dice difference between C (pretrained) and B (random), per volume.}
+\end{table}
+
+Pretraining makes no difference in-domain. Out-of-domain, C does better than B in both directions, but the effect is only statistically clear on the IRTK test volumes. On the loss itself, the difference between B and C is $0.032$ (CI $[0.016, 0.055]$, $8/8$ volumes, $p=0.0078$) on IRTK and $0.019$ (CI $[0.002, 0.040]$, $6/8$ volumes, $p=0.07$) on MIAL.
+
+\subsection{Difficult volumes}
+
+Much of the loss on the MIAL volumes comes from three volumes (sub-005, sub-022, sub-023): models trained on IRTK reach a Dice of $0.06$ to $0.32$ on them, versus $0.57$ to $0.67$ for models trained on MIAL (which score $0.84$ to $0.87$ on the other volumes). These volumes are therefore hard for every model, and the pipeline change makes them much worse. On IRTK, the most affected volume is sub-072. The causes (gestational age, pathology, image quality) remain to be examined.
+
+\subsection{Additional check on the decoder}
+
+To verify that the advantage of C over B does not depend on the decoder, we trained a classic U-Net-style decoder (transposed convolution, skip concatenation, two $3^3$ convolutions per level, instance normalization, $17.2$\,M parameters) on the same frozen encoders ($n=10$ subjects, seed~0, $160^3$ patches). C's advantage persists: $+0.0067$ with the classic decoder versus $+0.0098$ with the original ResEncL decoder (best validation Dice $0.7942$/$0.7875$ versus $0.7849$/$0.7752$).
+
+\section{Models A and D}
+
+Model A (classic 3D U-Net trained from scratch) is being trained on each of the two FeTA pipelines; model D (fully fine-tuned SSL3D) remains to be launched with Yasmine. When ready, they will go through the same tests as B and C: the $8$ LFC subjects, and the MIAL/IRTK test (scored once), with the same statistics.
+
+\todo{results of A on LFC (cerebellar width, agreement with B and C, slices) and on the MIAL/IRTK tests (loss tables and comparison with B and C)}
+
+\todo{results of D, if the model is trained in time}
+
+\section{Limitations}
+
+\begin{itemize}
+  \item \textbf{Single seed.} The confidence intervals only capture the variability due to the choice of the 8 test volumes, not the variability across seeds.
+  \item \textbf{Few volumes.} With 8 volumes, the percentile bootstrap is too optimistic; the exact permutation test is more reliable (and less favourable for MIAL). On LFC, $8$ subjects selected for low noise.
+  \item \textbf{Pipeline test: not another cohort.} Same hospital and same acquisitions; only the reconstruction changes. This is a domain-robustness test milder than LFC, but it has ground truth. FeTA-to-BOBs was set aside because the label sets of the two datasets do not match.
+  \item \textbf{Cause of the domain change.} A loss may come from image appearance, the original resolution, or a different annotation style (refined MIAL annotations); these tests do not separate them.
+  \item \textbf{B and C only for now.} A and D have not yet gone through these tests (see previous section).
+  \item \textbf{Test set already used.} Test scores for B and C existed before this study; they must not drive any decision.
+\end{itemize}
+
+\begin{thebibliography}{9}
+\bibitem{gong2025} H.~Gong, H.~Liu, Y.~Wang, X.~Liu, X.~Wan, Q.~Shi, H.~Li, Fetal Cerebellum Landmark Detection Based on 3D MRI: Method and Benchmark, \emph{IEEE Journal of Biomedical and Health Informatics}, 2025, doi:10.1109/JBHI.2025.3559702.
+\bibitem{payette2021} K.~Payette \emph{et al.}, An automatic multi-tissue human fetal brain segmentation benchmark using the Fetal Tissue Annotation Dataset, \emph{Scientific Data} 8:167, 2021.
+\bibitem{synthmr} Synthetic magnetic resonance images for domain adaptation: Application to fetal brain tissue segmentation, arXiv:2111.04737.
+\bibitem{zalevskyi2025} V.~Zalevskyi \emph{et al.}, Advances in Automated Fetal Brain MRI Segmentation and Biometry: Insights from the FeTA 2024 Challenge, arXiv:2505.02784, 2025.
+\end{thebibliography}
+
+\end{document}
