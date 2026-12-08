@@ -26,7 +26,7 @@ from scripts.training.train_unet import NUM_CLASSES, build_model  # noqa: E402
 from src.models.frozen_encoder_decoder import DEFAULT_CHECKPOINT, FrozenEncoderDecoder  # noqa: E402
 from src.training.inference import predict_segmentation  # noqa: E402
 
-CEREBELLUM = 5  # FeTA : 5 = cervelet
+CEREBELLUM = 5  # FeTA label 5 = cerebellum
 lfc = Path(sys.argv[1]).expanduser()
 SMOKE = bool(os.environ.get("LFC_SMOKE"))  # quick CPU test: 1 case, 1 model, small patch
 out = lfc / ("out_smoke" if SMOKE else "out")
@@ -91,7 +91,7 @@ for run in runs:
         vol, width = cerebellum_stats(pred)
         rows.append({"case": case, "model": run.name, "cerebellum_ml": round(vol, 2),
                      "cerebellum_LR_mm": width})
-        print(case, run.name, f"cervelet {vol:.1f} mL, largeur LR {width:.0f} mm", flush=True)
+        print(case, run.name, f"cerebellum {vol:.1f} mL, LR width {width:.0f} mm", flush=True)
     del model
     torch.cuda.empty_cache()
 for case, img in images.items():
