@@ -84,8 +84,11 @@ from scratch with the project's image.
 
 ## 3. Train and evaluate
 
-Use the matching nnSSL environment with PyTorch, CUDA and a GPU. On an Apptainer cluster, create a SIF from
-the project image and run the Python commands inside it with the repository, data and output folders mounted.
+Use the matching nnSSL environment with PyTorch, CUDA and a GPU. On an EPFL SCITAS cluster, create a SIF from
+the project image (`apptainer build $HOME/containers/ssl3d_nnunet.sif docker://petermcgor/nnunetv2:1.1.0-nnssl`)
+and run the Python commands inside it with the repository, data and output folders mounted. The Slurm jobs
+were written for Izar, which SCITAS shuts down at the end of 2026; on Kuma, add a partition and QOS when
+submitting (e.g. `sbatch -p l40s --qos=academic ...`).
 The patch edge defaults to 128 for FeTA and 160 for BOBs, as in the study. The archived config.json of each
 run gives all its settings and source commit.
 
@@ -106,6 +109,11 @@ one evaluator scores the best.pt of any model on the full test split (Dice, VS, 
     for model in A B C D; do
         python -m scripts.training.evaluate --run-dir "$RUNS/$model" --split test --preprocessed-root "$DATA" --pretrained-encoder "$SSL3D_CHECKPOINT"
     done
+
+Runs arranged as `<folder>/<dataset>/<run>/best.pt` (`A_full`, ..., `D_30`, like the shared checkpoints)
+can be evaluated in one Slurm job and compared with the archived scores:
+`CKPT_ROOT=<folder> sbatch scripts/training/evaluate_checkpoints.sbatch`, then
+`python3 scripts/analysis/compare_with_archive.py` (README, "Evaluate the trained models").
 
 For reduced budgets, generate the manifests once and pass the same --subset-manifest to A and D. The
 archived manifests are in results/raw/manifests; the command below recreates them exactly:
@@ -136,7 +144,7 @@ After validation, run the held-out evaluation on a GPU node with the same paths:
 
 ## 4. Reproduce qualitative figures with saved predictions
 
-The selected IDs are listed in [qualitative_selection.csv](results/shared_decoder/tables/qualitative_selection.csv). The archive contains the scores and configurations. Request prediction files or the original best.pt checkpoints from the project team if you need the matching masks.
+The selected IDs are listed in [qualitative_selection.csv](results/shared_decoder/tables/qualitative_selection.csv). The archive contains the scores and configurations; the masks are recomputed from the shared checkpoints (section 2 of "Reproducing the results" in the README) and the test data.
 
 Export the masks with the evaluator: `--case-id` (repeatable) writes only the listed cases, without
 metrics, to `<out-dir>/predictions_test/`. Arrange the archives as <dataset>/<model>/<case_id>.npz under an
@@ -274,7 +282,7 @@ without outputs.
 
 Commands used for the reported results (seed 0 everywhere):
 
-    # Notebook 07: test predictions of the 28 runs (CKPT_ROOT/<dataset>/<run>/best.pt, see "Trained models" in the README)
+    # Notebook 07: test predictions of the 28 runs (CKPT_ROOT/<dataset>/<run>/best.pt, see "Evaluate the trained models" in the README)
     CKPT_ROOT=$HOME/checkpoints sbatch scripts/analysis/export_test_predictions_izar.sbatch
     CKPT_ROOT=$HOME/checkpoints RUNS="A_5 A_10 A_15 A_20 A_30 D_5 D_10 D_15 D_20 D_30" \
         sbatch scripts/analysis/export_test_predictions_izar.sbatch

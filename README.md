@@ -45,7 +45,7 @@ Two further analyses look inside the encoders: linear probes on each encoder sta
 | [notebooks](notebooks) | See [Notebooks](#notebooks) below |
 | [scripts/preprocessing](scripts/preprocessing), [scripts/validation](scripts/validation), [scripts/run_pipeline.py](scripts/run_pipeline.py) | Conversion to nnU-Net format, splits, preprocessing with the SSL3D plans, checks |
 | [scripts/experiments](scripts/experiments) | Label-efficiency subsets |
-| [scripts/training](scripts/training) | One training script per model (A, B/C, D, layer probes), one evaluator for all models, Slurm wrappers |
+| [scripts/training](scripts/training) | One training script per model (A, B/C, D, layer probes), one evaluator for all models, Slurm jobs |
 | [scripts/analysis](scripts/analysis) | Tables, figures, statistics, prediction export, feature export |
 | [scripts/tests](scripts/tests) | Unit tests, a CPU smoke test of training and evaluation, and checks on the real data |
 | [src](src) | Library code: datasets, models, training loop, losses, augmentation, inference, metrics, statistics |
@@ -77,7 +77,15 @@ Two environments are used:
 - **Preprocessing, training and evaluation (GPU):** the Docker image `petermcgor/nnunetv2:1.1.0-nnssl`, which contains nnU-Net v2, nnssl, PyTorch and CUDA.
   On a Slurm cluster we ran it as an Apptainer container (`ssl3d_nnunet.sif`); see section 3 of the [guide](REPRODUCIBILITY_GUIDE.md).
 
-## Recreate the quantitative results
+## Reproducing the results
+
+| Level | Needs | Time |
+|---|---|---|
+| [1. Tables, statistics and figures](#1-tables-statistics-and-figures) | this repository only (CPU) | 1 min |
+| [2. Evaluate the trained models](#2-evaluate-the-trained-models) | the test data, the shared checkpoints, a GPU cluster | ~30 min (8 runs) to ~2 h (28 runs) |
+| [3. Retrain everything](#3-retrain-everything) | the data, Docker, a GPU cluster | ~90 GPU-hours (28 runs) |
+
+### 1. Tables, statistics and figures
 
 From the repository root, without any MRI data or GPU:
 
@@ -85,11 +93,81 @@ From the repository root, without any MRI data or GPU:
     python scripts/analysis/generate_supplementary_results.py
     python scripts/analysis/analyze_computational_cost.py
 
-These commands write to results/shared_decoder and reproduce the committed tables exactly (tested from a fresh
-clone with Python 3.11 and later). Three files need the MRI data and are kept from the original run:
-`subgroup_metrics.csv`, `feta_patch_geometry.csv` and `subgroup_performance.*`. The
-[guide](REPRODUCIBILITY_GUIDE.md) covers everything that needs the data: preprocessing, training, evaluation,
-qualitative figures and notebooks 07–09.
+These commands recompute every table and figure of the report from the archived per-case test scores in
+`results/raw` and write them to `results/shared_decoder`, identical to the committed files (tested from a
+fresh clone with Python 3.11 and later). Three files need the MRI data and are kept from the original run:
+`subgroup_metrics.csv`, `feta_patch_geometry.csv` and `subgroup_performance.*`.
+
+### 2. Evaluate the trained models
+
+The 28 trained checkpoints (A, B, C, D on all training scans, and A and D at 5, 10, 15, 20 and 30 scans,
+for both datasets) are shared with the agreement of the supervising lab. With them, the test scores of
+`results/raw` can be recomputed without retraining, on an EPFL SCITAS GPU cluster (Izar, or Kuma once Izar
+closes). Steps 5 and 6 were tested on Izar with the shared checkpoints.
+
+**Expected layout** (from the repository root):
+
+    checkpoints/<dataset>/<run>/best.pt        # feta|bobs ; A_full B_full C_full D_full A_5 ... A_30 D_5 ... D_30
+    data/nnUNet_preprocessed/Dataset101_FeTA/  # ptPlans__SSL3D_FeTA____*.json and SSL3D_test/ (16 cases x 3 files)
+    data/nnUNet_preprocessed/Dataset102_BOBs/  # ptPlans__SSL3D_BOBs____*.json and SSL3D_test/ (14 sessions x 3 files)
+    $HOME/containers/ssl3d_nnunet.sif          # the project's container
+
+**Step 1 — code.** On the cluster:
+
+    git clone https://github.com/Yasmine-bou/-brain-mri-foundation-models.git brain-mri-foundation-models
+    cd brain-mri-foundation-models
+    mkdir -p logs
+
+**Step 2 — container** (once). It contains nnU-Net, PyTorch, CUDA and the SSL3D encoder used by C and D:
+
+    mkdir -p $HOME/containers
+    apptainer build $HOME/containers/ssl3d_nnunet.sif docker://petermcgor/nnunetv2:1.1.0-nnssl
+
+**Step 3 — test data.** FeTA and BOBs cannot be redistributed: request them as described in
+[data/README.md](data/README.md). Preprocessing uses Docker, so run it on a computer with Docker (no GPU needed,
+section 2 of the [guide](REPRODUCIBILITY_GUIDE.md)), then copy the result to the cluster:
+
+    python -m scripts.run_pipeline prepare --dataset all     # on the computer with Docker
+    rsync -av data/nnUNet_preprocessed/ <user>@izar.hpc.epfl.ch:~/brain-mri-foundation-models/data/nnUNet_preprocessed/
+
+Only `SSL3D_test/` and the `ptPlans__*.json` file of each dataset are needed. Check on the cluster:
+
+    ls data/nnUNet_preprocessed/Dataset101_FeTA/SSL3D_test | wc -l   # 48
+    ls data/nnUNet_preprocessed/Dataset102_BOBs/SSL3D_test | wc -l   # 42
+
+**Step 4 — checkpoints.** Download
+[checkpoints_28_experiments.tar.gz](https://drive.google.com/file/d/1wfNBmUfhNpI03nn43i4JAKRAh_RXwBpu/view?usp=sharing),
+copy it to the repository on the cluster (`scp checkpoints_28_experiments.tar.gz <user>@izar.hpc.epfl.ch:~/brain-mri-foundation-models/`)
+and extract it:
+
+    tar xzf checkpoints_28_experiments.tar.gz && mv checkpoints_to_share checkpoints
+    find checkpoints -name best.pt | wc -l                            # 28
+
+Each `best.pt` holds the weights selected on validation and the run configuration (also in
+`results/raw/**/config.json`). `checkpoints/` and `data/` are ignored by git.
+
+**Step 5 — evaluate.** The job checks every input, then evaluates each run on its test split:
+
+    RUNS="A_full B_full C_full D_full" sbatch scripts/training/evaluate_checkpoints.sbatch   # the 8 full-data runs
+    sbatch scripts/training/evaluate_checkpoints.sbatch                                       # all 28 (done runs are skipped)
+    squeue -u $USER                                   # wait until the job has finished
+    tail logs/evaluate_checkpoints_<jobid>.out         # one line per brain, then the mean Dice of each run
+
+On Kuma, also choose a partition and QOS (`sbatch -p l40s --qos=academic ...`). The scores are written to
+`outputs/reevaluation/<dataset>/<run>/`.
+
+**Step 6 — compare with the archived scores:**
+
+    python3 scripts/analysis/compare_with_archive.py
+
+Every evaluated run should print `OK` (largest per-case Dice difference below 1e-4), e.g.
+`feta  B_full  16 cases  max Dice difference 0.0e+00  OK`.
+
+### 3. Retrain everything
+
+Preprocessing, the training commands of every model and the Slurm wrappers are described in sections 2 and 3
+of the [guide](REPRODUCIBILITY_GUIDE.md). Every run's settings are in `results/raw/**/config.json`; after
+training, evaluate with steps 5 and 6 above (`CKPT_ROOT=<folder with your runs>`).
 
 ## Tests
 
@@ -107,10 +185,6 @@ data and the SSL3D weights are in section 6 of the guide.
 - **Model selection on validation.** Every run is validated every 10 epochs, and the checkpoint with the best validation Dice (`best.pt`) is evaluated once on the test set with [scripts/training/evaluate.py](scripts/training/evaluate.py).
 - **No k-fold cross-validation.** One training run takes 1.5 to 4.9 GPU-hours, and the study has 28 runs. Instead, the uncertainty of every comparison is estimated on the test set with participant-level bootstrap intervals and exact sign-flip permutation tests, with Holm correction. All runs use seed 0.
 - **Hyperparameters.** All models: 100 epochs of 250 iterations, batch size 1, patch edge 128 (FeTA) or 160 (BOBs), AdamW (weight decay 3e-5) with polynomial decay, cross-entropy + soft Dice, gradient clipping at 12, mixed precision. Learning rate 1e-4, except the pretrained encoder of D (1e-5). Every run stores its full configuration in `results/raw/**/config.json`; the label budgets are described in [LABEL_EFFICIENCY.md](LABEL_EFFICIENCY.md).
-
-## Trained models
-
-The 28 trained checkpoints (A, B, C, D on all training scans, and A and D at 5, 10, 15, 20 and 30 scans, for both datasets) are available from the team on request. Place them as `<folder>/<dataset>/<run>/best.pt`, where `<run>` is `A_full`, `D_5`, and so on; section 8 of the guide uses this layout. The pretrained SSL3D encoder is not redistributed here; it is published by its authors (see below).
 
 ## External code, models and data
 

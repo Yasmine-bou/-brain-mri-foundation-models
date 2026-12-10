@@ -123,6 +123,11 @@ def sha256_file(path: Path) -> str:
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     checkpoint = args.run_dir / "best.pt"
+    if not checkpoint.is_file():
+        raise SystemExit(
+            f"{checkpoint} not found. Put the trained runs in checkpoints/<dataset>/<run>/best.pt "
+            "(see 'Trained models' in the README) or pass the right --run-dir."
+        )
     state = torch.load(checkpoint, map_location="cpu", weights_only=False)
     config = state["config"]
     name, model = load_model(config, state, args.pretrained_encoder)

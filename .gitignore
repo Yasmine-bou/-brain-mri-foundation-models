@@ -46,6 +46,8 @@ venv/
 
 # Local training and inference artifacts.
 /outputs/
+/checkpoints
+/checkpoints_to_share
 /results/*.tar.gz
 /results/shared_decoder/figures/qualitative_*
 /logs/
