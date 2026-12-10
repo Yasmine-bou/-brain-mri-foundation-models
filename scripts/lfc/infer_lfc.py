@@ -1,14 +1,11 @@
 """Segment the preprocessed LFC images with trained FeTA models (no ground truth).
 
-For each case and each model (a folder holding a ``best.pt`` checkpoint):
-  - sliding-window segmentation with the patch size stored in the checkpoint
-    (overlap 0.5);
-  - cerebellum volume (label 5) and left-right width of its largest connected
-    component, in mm on the 1 mm grid, to compare with the LFC reference ``L_3``;
-  - Dice between every pair of models (agreement). There is no Dice against a
-    ground truth because LFC has no tissue segmentation.
+For each case and each model (a folder holding a ``best.pt`` checkpoint), the image is
+segmented with a sliding window (patch size stored in the checkpoint, overlap 0.5) and the
+7-label prediction is saved. LFC has no tissue segmentation, so nothing is scored here:
+the predictions are meant to be looked at (see ``export_nifti.py``).
 
-Which models are scored (environment variables):
+Which models are run (environment variables):
   LFC_MODELS      filter on the run names in ``outputs/crosspipeline`` (comma
                   separated substrings). Default ``pretrained,random`` (the
                   per-pipeline B and C runs), ``all`` for every run, ``none`` for
@@ -28,21 +25,19 @@ The architecture is read from the checkpoint:
   - ``"encoder"`` key: Model D (fully fine-tuned SSL3D encoder and decoder);
   - otherwise: a frozen encoder with a trained decoder (Models B and C).
 
-Outputs in ``<lfc_dir>/<LFC_OUT>``: ``lfc_cerebellum.csv``, ``lfc_agreement.csv``,
-``img__<case>.npy`` and ``pred__<case>__<model>.npz``.
+Outputs in ``<lfc_dir>/<LFC_OUT>``: ``img__<case>.npy`` (the preprocessed image) and
+``pred__<case>__<model>.npz`` (the labels, key ``pred``).
 
     apptainer exec --nv --bind $HOME:$HOME ~/containers/ssl3d-seg.sif \\
         python scripts/lfc/infer_lfc.py ~/lfc_prepared
 """
 
-import csv
 import os
 import sys
 from pathlib import Path
 
 import numpy as np
 import torch
-from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -61,9 +56,6 @@ except ImportError:  # module names of the model-a-shared-decoder branch (same c
         DEFAULT_CHECKPOINT,
         FrozenEncoderDecoder,
     )
-
-CEREBELLUM = 5  # FeTA label 5 = cerebellum
-LEFT_RIGHT_AXIS = 2  # nnU-Net arrays are (S, A, R) after RAS reorientation
 
 
 def parse_environment() -> tuple[Path, bool, Path, list[Path]]:
@@ -138,33 +130,6 @@ def load(run: Path, smoke: bool, device: str):
     return model.to(device).eval(), (patch,) * 3
 
 
-def dice(a: np.ndarray, b: np.ndarray, label: int) -> float:
-    """Dice of one label between two segmentations (NaN if the label is absent in both)."""
-    x, y = a == label, b == label
-    total = x.sum() + y.sum()
-    return float("nan") if total == 0 else float(2 * (x & y).sum() / total)
-
-
-def cerebellum_stats(pred: np.ndarray) -> tuple[float, float]:
-    """Cerebellum volume (mL) and left-right width (mm) of its largest component."""
-    mask = pred == CEREBELLUM
-    if not mask.any():
-        return 0.0, float("nan")
-    components, n = ndimage.label(mask)
-    sizes = ndimage.sum(mask, components, range(1, n + 1))
-    largest = components == (1 + int(np.argmax(sizes)))
-    other_axes = tuple(a for a in range(3) if a != LEFT_RIGHT_AXIS)
-    extent = np.where(largest.any(axis=other_axes))[0]
-    return float(mask.sum()) / 1000.0, float(extent.max() - extent.min() + 1)
-
-
-def write_csv(path: Path, rows: list[dict]) -> None:
-    with open(path, "w", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
-        writer.writeheader()
-        writer.writerows(rows)
-
-
 def main() -> None:
     lfc, smoke, out, runs = parse_environment()
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -173,59 +138,20 @@ def main() -> None:
     images = {p.stem: np.load(p) for p in sorted((lfc / "pre").glob("*.npy"))}
     if smoke:
         images = dict(list(images.items())[:1])
-    preds: dict[str, dict[str, np.ndarray]] = {case: {} for case in images}
-    rows = []
     for run in runs:
         model, patch = load(run, smoke, device)
         for case, img in images.items():
             pred = predict_segmentation(
                 model, torch.from_numpy(img), patch, NUM_CLASSES, 0.5, device, True
             )
-            preds[case][run.name] = pred
             np.savez_compressed(
                 out / f"pred__{case}__{run.name}.npz", pred=pred.astype(np.int8)
             )
-            volume, width = cerebellum_stats(pred)
-            rows.append(
-                {
-                    "case": case,
-                    "model": run.name,
-                    "cerebellum_ml": round(volume, 2),
-                    "cerebellum_LR_mm": width,
-                }
-            )
-            print(
-                case,
-                run.name,
-                f"cerebellum {volume:.1f} mL, LR width {width:.0f} mm",
-                flush=True,
-            )
+            print(case, run.name, "segmented", flush=True)
         del model
         torch.cuda.empty_cache()
     for case, img in images.items():
         np.save(out / f"img__{case}.npy", img[0].astype(np.float16))
-    write_csv(out / "lfc_cerebellum.csv", rows)
-
-    agreement = []
-    names = [r.name for r in runs]
-    for case in images:
-        for i, name_a in enumerate(names):
-            for name_b in names[i + 1 :]:
-                scores = [
-                    dice(preds[case][name_a], preds[case][name_b], k)
-                    for k in range(1, NUM_CLASSES)
-                ]
-                agreement.append(
-                    {
-                        "case": case,
-                        "model_a": name_a,
-                        "model_b": name_b,
-                        "mean_dice_1to7": round(float(np.nanmean(scores)), 4),
-                        "dice_cerebellum": round(scores[CEREBELLUM - 1], 4),
-                    }
-                )
-    if agreement:
-        write_csv(out / "lfc_agreement.csv", agreement)
     print("ok ->", out)
 
 

@@ -1,15 +1,13 @@
 """Prepare LFC cases for the nnU-Net/FeTA preprocessing.
 
-- puts each image in RAS orientation (as in FeTA), float32, named lfc-<id>_0000.nii.gz
-- extracts the landmark line lengths (L_3 = assumed TCD, L_5, L_6) into landmarks.csv
+Puts each chosen image in RAS orientation (as in FeTA), float32, named
+lfc-<id>_0000.nii.gz. The landmark files of LFC are not used.
 
 Usage (laptop):
-    python lfc_prepare.py ~/LFC_data 25 199 253 364 523 723 958 1040
-Output: ~/LFC_data/prepared/ (images/ + landmarks.csv) and ~/LFC_data/lfc_prepared.tar.gz
+    python lfc_prepare.py ~/LFC_data 523
+Output: ~/LFC_data/prepared/images/ and ~/LFC_data/lfc_prepared.tar.gz
 """
 
-import csv
-import json
 import os
 import sys
 import tarfile
@@ -22,7 +20,6 @@ ids = sys.argv[2:]
 out = os.path.join(root, "prepared")
 os.makedirs(os.path.join(out, "images"), exist_ok=True)
 
-rows = []
 for sid in ids:
     img = nib.load(os.path.join(root, "lfc_train", sid + ".nii.gz"))
     canon = nib.as_closest_canonical(img)  # -> RAS
@@ -33,27 +30,12 @@ for sid in ids:
     name = f"lfc-{sid}_0000.nii.gz"
     nib.save(new, os.path.join(out, "images", name))
 
-    row = {
-        "case": f"lfc-{sid}",
-        "orig_id": sid,
-        "orig_orient": "".join(nib.aff2axcodes(img.affine)),
-        "new_orient": "".join(nib.aff2axcodes(new.affine)),
-        "shape": "x".join(map(str, data.shape)),
-        "spacing_mm": "x".join(f"{z:.2f}" for z in new.header.get_zooms()),
-    }
-    for k, label in ((3, "TCD"), (5, "L5"), (6, "L6")):
-        m = json.load(
-            open(os.path.join(root, "lfc_train_label", sid, f"L_{k}.mrk.json"))
-        )["markups"][0]
-        p = np.array([c["position"] for c in m["controlPoints"]], dtype=float)
-        row[f"{label}_mm"] = round(float(np.linalg.norm(p[1] - p[0])), 2)
-    rows.append(row)
-    print(row, flush=True)
-
-with open(os.path.join(out, "landmarks.csv"), "w", newline="") as fh:
-    w = csv.DictWriter(fh, fieldnames=list(rows[0]))
-    w.writeheader()
-    w.writerows(rows)
+    print(
+        f"lfc-{sid}: {''.join(nib.aff2axcodes(img.affine))} -> "
+        f"{''.join(nib.aff2axcodes(new.affine))}, shape {data.shape}, "
+        f"spacing {new.header.get_zooms()} mm",
+        flush=True,
+    )
 
 tar_path = os.path.join(root, "lfc_prepared.tar.gz")
 with tarfile.open(tar_path, "w:gz") as tar:

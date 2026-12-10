@@ -1,7 +1,0 @@
-comparison,mean_diff_mm,ci_lo,ci_hi,p_signflip,n_subjects_x_larger_error,n_subjects_tied,p_holm_6
-|err A| - |err B|,0.16,-0.1,0.42,0.375,3,3,1.0
-|err A| - |err C|,-0.09,-0.54,0.27,1.0,1,6,1.0
-|err A| - |err D|,0.03,-0.31,0.34,1.0,2,5,1.0
-|err B| - |err C|,-0.25,-0.52,-0.02,0.25,1,4,1.0
-|err B| - |err D|,-0.12,-0.4,0.11,0.5,1,5,1.0
-|err C| - |err D|,0.12,-0.31,0.59,0.75,2,5,1.0

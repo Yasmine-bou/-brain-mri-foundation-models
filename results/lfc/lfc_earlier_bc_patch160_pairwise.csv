@@ -1,2 +1,0 @@
-comparison,mean_diff_mm,ci_lo,ci_hi,p_signflip,n_subjects_x_larger_error,n_subjects_tied,p_holm_1
-|err B| - |err C|,-0.34,-0.91,0.23,0.375,3,2,0.375
