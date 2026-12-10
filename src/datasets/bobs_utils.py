@@ -12,7 +12,12 @@ import numpy as np
 
 # Original BOBs9 voxel codes -> consecutive nnU-Net class indices.
 # These are numeric IDs, NOT verified anatomical names.
-LABEL_MAP = {0: 0, 2: 1, 3: 2, 5: 3, 6: 4, 7: 5, 8: 6, 9: 7}
+LABEL_MAP = {
+    int(code): label
+    for code, label in json.loads(
+        (Path(__file__).resolve().parents[2] / "configs/labels.json").read_text()
+    )["bobs9"].items()
+}
 EXPECTED_COUNTS = {"train": 42, "val": 15, "test": 14}
 
 

@@ -1,0 +1,52 @@
+{
+  "split": "val",
+  "num_cases": 16,
+  "dice_1": {
+    "mean": 0.7870557688940327,
+    "std": 0.1695280991669751,
+    "num_valid": 16
+  },
+  "dice_2": {
+    "mean": 0.6771219473767959,
+    "std": 0.11158701115586436,
+    "num_valid": 16
+  },
+  "dice_3": {
+    "mean": 0.8761326425763474,
+    "std": 0.07526316346511892,
+    "num_valid": 16
+  },
+  "dice_4": {
+    "mean": 0.8362349172437593,
+    "std": 0.0662903349174773,
+    "num_valid": 16
+  },
+  "dice_5": {
+    "mean": 0.8352385442827073,
+    "std": 0.14067163301150926,
+    "num_valid": 16
+  },
+  "dice_6": {
+    "mean": 0.8062677595198278,
+    "std": 0.06682669035629707,
+    "num_valid": 16
+  },
+  "dice_7": {
+    "mean": 0.713225482160565,
+    "std": 0.2373750015634899,
+    "num_valid": 16
+  },
+  "mean_dice": {
+    "mean": 0.7901824374362908,
+    "std": 0.10250916163242119,
+    "num_valid": 16
+  },
+  "model": "ssl3d_full_finetune",
+  "dataset": "feta",
+  "checkpoint": "/home/bouattou/brain-mri-label-efficiency-outputs/label_efficiency/feta/D_5_seed0/best.pt",
+  "checkpoint_sha256": "8286b9ceb40c98a7c5af73bbb867f633eb05d8292ba335d47272a025fe9ff4cf",
+  "best_epoch": 40,
+  "recorded_val_mean_dice": 0.7901824374362908,
+  "training_git_commit": "0e1356e36bb3f4da28530315dd904256873b09ee",
+  "evaluation_git_commit": "0e1356e36bb3f4da28530315dd904256873b09ee"
+}

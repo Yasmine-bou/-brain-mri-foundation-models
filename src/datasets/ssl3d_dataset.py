@@ -27,7 +27,7 @@ Data format:
         W : Width
 
 Segmentation labels:
-    -1     : Ignore label (excluded from the segmentation loss)
+    -1     : Padding/outside-signal label; handled by the training pipeline
      0     : Background
      1..7  : Foreground anatomical classes
 
@@ -35,8 +35,8 @@ Important:
     - This module only loads and samples existing preprocessed volumes.
     - No additional preprocessing or label remapping is performed.
     - Original dataset files are never modified.
-    - The training loss must ignore voxels labeled -1
-      (e.g., CrossEntropyLoss(ignore_index=-1)).
+    - How the training loss treats label -1 is determined by the
+      training pipeline, not by this Dataset.
 
 Sampling strategy:
     Training:
@@ -52,6 +52,7 @@ Sampling strategy:
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Literal
 
@@ -60,10 +61,28 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
+from src.datasets.subset_manifest import participant_id
 
-# ---------------------------------------------------------------------
+
+def ssl3d_configuration(dataset_root: Path) -> dict:
+    """Read the full-resolution configuration used to preprocess the splits."""
+    plans = sorted(dataset_root.glob("ptPlans__*.json"))
+    if len(plans) != 1:
+        raise FileNotFoundError(
+            f"Expected one ptPlans__*.json in {dataset_root}, found {plans}"
+        )
+    return json.loads(plans[0].read_text())["configurations"]["3d_fullres"]
+
+
+def ssl3d_spacing(dataset_root: Path) -> tuple[float, float, float]:
+    """Read the test grid spacing in array-axis order, in millimeters."""
+    spacing = tuple(ssl3d_configuration(dataset_root)["spacing"])
+    if len(spacing) != 3 or any(not np.isfinite(v) or v <= 0 for v in spacing):
+        raise ValueError(f"Invalid SSL3D spacing in {dataset_root}: {spacing}")
+    return spacing
+
+
 # Dataset configuration
-# ---------------------------------------------------------------------
 
 # Map user-friendly dataset names to their preprocessed folder names.
 DATASET_IDS = {
@@ -85,10 +104,13 @@ SPLIT_FOLDERS = {
 # -1 = ignored voxel, 0 = background, 1..7 = foreground classes.
 ALLOWED_LABELS = frozenset(range(-1, 8))
 
-
-# ---------------------------------------------------------------------
+# The committed split files, not folder contents, define the experimental splits.
+SPLITS_DIR = Path(__file__).resolve().parents[2] / "data" / "splits"
+EXPECTED_CASES = {
+    "feta": {"train": 48, "val": 16, "test": 16},
+    "bobs": {"train": 42, "val": 15, "test": 14},
+}
 # PyTorch Dataset
-# ---------------------------------------------------------------------
 
 
 class SSL3DDataset(Dataset):
@@ -202,9 +224,7 @@ class SSL3DDataset(Dataset):
         foreground_probability: float = 0.5,
         validate_labels: bool = True,
     ) -> None:
-        # -------------------------------------------------------------
         # 1. Validate dataset and split arguments
-        # -------------------------------------------------------------
 
         # Ensure that the requested dataset is supported.
         if dataset not in DATASET_IDS:
@@ -227,10 +247,7 @@ class SSL3DDataset(Dataset):
         # Foreground sampling probability must lie in [0, 1].
         if not 0.0 <= foreground_probability <= 1.0:
             raise ValueError("foreground_probability must be between 0 and 1")
-
-        # -------------------------------------------------------------
         # 2. Validate and standardize the patch size
-        # -------------------------------------------------------------
 
         # Convert a single integer into a cubic (D, H, W) patch size.
         # Example: 160 -> (160, 160, 160).
@@ -249,10 +266,7 @@ class SSL3DDataset(Dataset):
         # Therefore, only the center sampling mode is accepted.
         if patch_size is None and sampling != "center":
             raise ValueError("When patch_size=None, use sampling='center'")
-
-        # -------------------------------------------------------------
         # 3. Locate the preprocessed dataset directory
-        # -------------------------------------------------------------
 
         root = Path(preprocessed_root)
 
@@ -268,10 +282,7 @@ class SSL3DDataset(Dataset):
         # Fail immediately if the expected directory does not exist.
         if not self.folder.is_dir():
             raise FileNotFoundError(f"Preprocessed split folder missing: {self.folder}")
-
-        # -------------------------------------------------------------
         # 4. Discover MRI volumes and verify image-mask pairing
-        # -------------------------------------------------------------
 
         # Collect all MRI .b2nd files.
         # Segmentation files are excluded using the "_seg.b2nd" suffix.
@@ -301,10 +312,55 @@ class SSL3DDataset(Dataset):
                 f"missing masks={sorted(images - masks)}, "
                 f"orphan masks={sorted(masks - images)}"
             )
+        # 5. Enforce the official, committed subject/participant split
 
-        # -------------------------------------------------------------
+        split_path = SPLITS_DIR / f"{dataset}_splits.json"
+        if not split_path.is_file():
+            raise FileNotFoundError(f"Official split file missing: {split_path}")
+        splits = json.loads(split_path.read_text(encoding="utf-8"))
+        if set(splits) != {"train", "val", "test"}:
+            raise ValueError(f"Expected train/val/test keys in {split_path}")
+        for name, ids in splits.items():
+            if not isinstance(ids, list) or any(not isinstance(i, str) for i in ids):
+                raise ValueError(f"Invalid {name} IDs in {split_path}")
+            if len(ids) != len(set(ids)):
+                raise ValueError(f"Duplicate IDs in {name} of {split_path}")
+        if (
+            set(splits["train"]) & set(splits["val"])
+            or set(splits["train"]) & set(splits["test"])
+            or set(splits["val"]) & set(splits["test"])
+        ):
+            raise ValueError(f"Overlapping official splits: {split_path}")
+
+        expected_ids = set(splits[split])
+        if dataset == "feta":
+
+            def case_id_to_subject(case_id):
+                return case_id
+        else:
+            case_id_to_subject = participant_id
+
+        # A preprocessing folder may contain extra cases from an older run.
+        # They must NEVER enter the requested experimental split.
+        self.images = [
+            path
+            for path in self.images
+            if case_id_to_subject(path.name.removesuffix(".b2nd")) in expected_ids
+        ]
+        present_ids = {
+            case_id_to_subject(path.name.removesuffix(".b2nd")) for path in self.images
+        }
+        missing = expected_ids - present_ids
+        if missing:
+            raise ValueError(
+                f"{dataset}/{split}: missing official subjects/participants: {sorted(missing)}"
+            )
+        if len(self.images) != EXPECTED_CASES[dataset][split]:
+            raise ValueError(
+                f"{dataset}/{split}: expected {EXPECTED_CASES[dataset][split]} MRI cases, "
+                f"found {len(self.images)} after split filtering"
+            )
         # 5. Store dataset configuration
-        # -------------------------------------------------------------
 
         self.dataset_name = dataset
         self.split = split
@@ -395,13 +451,9 @@ class SSL3DDataset(Dataset):
             - Image padding uses 0.
             - Segmentation padding uses -1 (ignore label).
 
-        The -1 padding prevents artificial background voxels
-        from contributing to the segmentation loss.
+        The training pipeline decides how to handle -1 labels in the loss.
         """
-
-        # -------------------------------------------------------------
         # 1. Return the entire volume if patch extraction is disabled
-        # -------------------------------------------------------------
 
         if self.patch_size is None:
             return image, mask
@@ -412,10 +464,7 @@ class SSL3DDataset(Dataset):
 
         # Requested output patch dimensions (D, H, W).
         patch_shape = self.patch_size
-
-        # -------------------------------------------------------------
         # 2. Optionally select a foreground voxel
-        # -------------------------------------------------------------
 
         # PyTorch random operations follow the DataLoader worker seed,
         # allowing reproducible sampling when seeds are controlled.
@@ -437,10 +486,7 @@ class SSL3DDataset(Dataset):
                 idx = torch.randint(len(locations), (1,)).item()
 
                 point = locations[idx]
-
-        # -------------------------------------------------------------
         # 3. Compute crop and padding coordinates
-        # -------------------------------------------------------------
 
         # Source slices identify the region extracted from the volume.
         # Destination slices identify where this region is placed
@@ -489,10 +535,7 @@ class SSL3DDataset(Dataset):
 
             # Store the corresponding slice in the output patch.
             dst_slices.append(slice(dst_start, dst_start + length))
-
-        # -------------------------------------------------------------
         # 4. Allocate output patches with appropriate padding
-        # -------------------------------------------------------------
 
         # Initialize the MRI patch with zeros.
         # Missing spatial regions remain zero-padded.
@@ -502,7 +545,7 @@ class SSL3DDataset(Dataset):
         )
 
         # Initialize the segmentation patch with ignore labels.
-        # Padded voxels must not contribute to the segmentation loss.
+        # The training pipeline decides how padded voxels enter the loss.
         seg_patch = np.full(
             (1, *patch_shape),
             -1,
@@ -513,10 +556,7 @@ class SSL3DDataset(Dataset):
         # slice(None) keeps the complete channel dimension.
         src = (slice(None), *src_slices)
         dst = (slice(None), *dst_slices)
-
-        # -------------------------------------------------------------
         # 5. Copy aligned image and segmentation regions
-        # -------------------------------------------------------------
 
         # Apply identical spatial cropping coordinates to the MRI
         # and segmentation mask to preserve voxel-wise alignment.
@@ -567,109 +607,50 @@ class SSL3DDataset(Dataset):
         6. Convert NumPy arrays to PyTorch tensors.
         7. Return the sample and its metadata.
         """
-
-        # -------------------------------------------------------------
         # 1. Identify the MRI and segmentation files
-        # -------------------------------------------------------------
 
-        # Retrieve the MRI file corresponding to this dataset index.
         path = self.images[index]
 
-        # Extract the case identifier by removing the file extension.
         case_id = path.name[: -len(".b2nd")]
 
-        # Construct the corresponding segmentation mask filename.
         mask_path = self.folder / f"{case_id}_seg.b2nd"
-
-        # -------------------------------------------------------------
-        # 2. Load MRI and segmentation volumes
-        # -------------------------------------------------------------
 
         image = self._load(path)
         mask = self._load(mask_path)
 
-        # -------------------------------------------------------------
-        # 3. Validate image and segmentation shapes
-        # -------------------------------------------------------------
-
-        # The MRI must have four dimensions:
-        # (Channels, Depth, Height, Width).
-        #
-        # This implementation expects exactly one MRI channel.
         if image.ndim != 4 or image.shape[0] != 1:
             raise ValueError(f"{case_id}: unexpected image shape {image.shape}")
 
-        # The segmentation mask must match the MRI shape exactly.
-        # This guarantees spatial alignment before patch extraction.
         if mask.shape != image.shape:
             raise ValueError(
                 f"{case_id}: image/mask shapes differ: {image.shape} vs {mask.shape}"
             )
 
-        # -------------------------------------------------------------
-        # 4. Validate numerical values and segmentation labels
-        # -------------------------------------------------------------
-
-        # Check that MRI intensities are numeric and finite.
-        # NaN and infinity values would cause problems during training.
         if not np.issubdtype(image.dtype, np.number) or not np.isfinite(image).all():
             raise ValueError(
                 f"{case_id}: image contains non-numeric or nonfinite values"
             )
 
-        # Segmentation labels must be finite integer-valued numbers.
-        # Fractional labels are invalid for semantic segmentation.
         if not np.isfinite(mask).all() or not np.all(mask == np.rint(mask)):
             raise ValueError(
                 f"{case_id}: segmentation contains invalid/non-integer values"
             )
 
-        # Optionally verify that all labels belong to the expected set:
-        # {-1, 0, 1, 2, 3, 4, 5, 6, 7}.
-        #
-        # No label remapping is performed.
         if self.validate_labels and not set(np.unique(mask).tolist()).issubset(
             ALLOWED_LABELS
         ):
             raise ValueError(f"{case_id}: unexpected mask labels {np.unique(mask)}")
 
-        # -------------------------------------------------------------
-        # 5. Convert arrays to the required numerical types
-        # -------------------------------------------------------------
-
-        # MRI intensities are represented using float32.
-        # This is the standard numerical type for PyTorch model inputs.
         image = image.astype(np.float32, copy=False)
 
-        # Segmentation labels use int64, as required by
-        # PyTorch CrossEntropyLoss.
         mask = mask.astype(np.int64, copy=False)
 
-        # -------------------------------------------------------------
-        # 6. Extract aligned 3D patches
-        # -------------------------------------------------------------
-
-        # Apply the configured sampling strategy.
-        # If patch_size=None, the entire volume is returned.
+        # Crop and pad both volumes on the same grid.
         image, mask = self._extract_patch(image, mask)
 
-        # -------------------------------------------------------------
-        # 7. Convert arrays to PyTorch tensors and return sample
-        # -------------------------------------------------------------
-
         return {
-            # MRI tensor: (1, D, H, W), dtype=torch.float32.
-            #
-            # ascontiguousarray ensures a compatible memory layout
-            # before conversion from NumPy to PyTorch.
             "image": torch.from_numpy(np.ascontiguousarray(image)),
-            # Segmentation tensor: (D, H, W), dtype=torch.int64.
-            #
-            # Remove the singleton channel dimension because
-            # CrossEntropyLoss expects class indices without
-            # an additional channel dimension.
             "mask": torch.from_numpy(np.ascontiguousarray(mask[0])),
-            # Metadata used to identify and track each sample.
             "case_id": case_id,
             "dataset": self.dataset_name,
             "split": self.split,

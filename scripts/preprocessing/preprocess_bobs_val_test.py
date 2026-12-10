@@ -49,9 +49,7 @@ from nnunetv2.preprocessing.preprocessors.default_preprocessor import (
 from nnunetv2.utilities.plans_handling.plans_handler import PlansManager
 
 
-# ---------------------------------------------------------------------
 # Default paths and dataset configuration
-# ---------------------------------------------------------------------
 
 # Mounted nnU-Net directories inside the Docker environment.
 DEFAULT_RAW_ROOT = Path("/opt/nnunet_resources/nnUNet_raw")
@@ -143,9 +141,7 @@ def main():
     choosing a configuration, and enabling output replacement.
     """
 
-    # -------------------------------------------------------------
     # 1. Parse command-line arguments
-    # -------------------------------------------------------------
 
     parser = argparse.ArgumentParser(description=__doc__)
 
@@ -170,9 +166,7 @@ def main():
 
     args = parser.parse_args()
 
-    # -------------------------------------------------------------
     # 2. Locate the raw and preprocessed dataset directories
-    # -------------------------------------------------------------
 
     raw = args.raw_root / args.dataset
     preprocessed = args.preprocessed_root / args.dataset
@@ -183,9 +177,7 @@ def main():
             f"Raw or preprocessed dataset missing: {raw}, {preprocessed}"
         )
 
-    # -------------------------------------------------------------
     # 3. Load existing training-derived SSL3D plans
-    # -------------------------------------------------------------
 
     # Find the BOBs SSL3D plans configuration.
     plan_files = sorted(preprocessed.glob("ptPlans__SSL3D_BOBs*.json"))
@@ -211,9 +203,7 @@ def main():
     if not isinstance(preprocessor, DefaultPreprocessor):
         raise TypeError(f"Unexpected preprocessor: {type(preprocessor)}")
 
-    # -------------------------------------------------------------
     # 4. Define validation and test preprocessing jobs
-    # -------------------------------------------------------------
 
     # Each entry specifies input image/label folders and output directory.
     splits = {
@@ -237,9 +227,7 @@ def main():
 
         print(f"{split.upper()}: {len(cases)} cases -> {out_dir}", flush=True)
 
-        # ---------------------------------------------------------
         # 5. Process each case using the existing SSL3D configuration
-        # ---------------------------------------------------------
 
         for i, (case_id, images, seg_path) in enumerate(cases, start=1):
             # Base path used to construct output filenames.

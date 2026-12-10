@@ -32,6 +32,7 @@ venv/
 .ipynb_checkpoints/
 .pytest_cache/
 .mypy_cache/
+.ruff_cache/
 
 # ============================================================
 # MODEL CHECKPOINTS
@@ -39,6 +40,12 @@ venv/
 
 *.pt
 *.pth
+
+# Local training and inference artifacts.
+/outputs/
+/results/*.tar.gz
+/results/shared_decoder/figures/qualitative_*
+/logs/
 *.ckpt
 
 # ============================================================

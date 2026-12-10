@@ -1,0 +1,31 @@
+{
+  "dataset": "bobs",
+  "split": "train",
+  "subset_seed": 0,
+  "target_cases": 10,
+  "num_cases": 10,
+  "num_participants": 9,
+  "participant_ids": [
+    "sub-176427",
+    "sub-406768",
+    "sub-518969",
+    "sub-621289",
+    "sub-657158",
+    "sub-786266",
+    "sub-890518",
+    "sub-943541",
+    "sub-981854"
+  ],
+  "case_ids": [
+    "sub-176427_ses-5mo_space-INFANTMNIacpc",
+    "sub-406768_ses-6mo_space-INFANTMNIacpc",
+    "sub-518969_ses-8mo_space-INFANTMNIacpc",
+    "sub-621289_ses-6mo_space-INFANTMNIacpc",
+    "sub-657158_ses-4mo_space-INFANTMNIacpc",
+    "sub-657158_ses-7mo_space-INFANTMNIacpc",
+    "sub-786266_ses-7mo_space-INFANTMNIacpc",
+    "sub-890518_ses-8mo_space-INFANTMNIacpc",
+    "sub-943541_ses-1mo_space-INFANTMNIacpc",
+    "sub-981854_ses-1mo_space-INFANTMNIacpc"
+  ]
+}

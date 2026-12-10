@@ -1,9 +1,14 @@
+"""nnU-Net/nnSSL planning adapter mounted into the project's Docker image.
+
+The local compatibility fix loads the pretrained checkpoint on CPU so
+planning works when the container has no GPU. The command uses its adaptation
+metadata to create downstream plans and preprocess the training split.
+"""
+
 from copy import deepcopy
 import os
 from typing import Literal, get_args
 import torch
-
-# from numpy.core.multiarray
 
 from nnunetv2.preprocessing.preprocessors.default_preprocessor import (
     DefaultPreprocessor,
@@ -29,24 +34,11 @@ def new_spacing_from_mode(
     pretrain_spacing: tuple[float, float, float],
     override_spacing: list[float] | None,
 ):
-    """
-    Determine the new spacing based on the `adaptation_mode` chosen by the user.
-    This function adjusts the spacing of the data according to the specified adaptation mode.
-    The adaptation mode dictates whether to use the original spacing, a fixed override spacing, or to skip resampling all-together, allowing differing spacings.
-    :param adaptation_mode: The mode of adaptation to apply. Must be one of the values defined in `ADAPTATION_MODES`.
-                            Options include:
-                            - "default_nnunet": Use the original spacing without modification.
-                            - "fixed": Use the spacing provided in `override_spacing`.
-                            - "no_resample": Skip resampling and return `None`.
-    :param original_spacing: A tuple of three floats representing the original spacing of the data (e.g., (x, y, z)).
-    :param override_spacing: A list of three floats representing the new spacing to use when `adaptation_mode` is "fixed".
-                             If `None`, this parameter is ignored unless the mode is "fixed".
-    :return:
-        - If `adaptation_mode` is "default_nnunet", returns the `original_spacing`.
-        - If `adaptation_mode` is "fixed", returns the `override_spacing`.
-        - If `adaptation_mode` is "no_resample", returns `None`.
+    """Choose the spacing written to the downstream plans.
 
-    :raises ValueError: If an invalid `adaptation_mode` is provided, an exception is raised with a message listing valid options.
+    Use the original spacing for default nnU-Net, the checkpoint spacing for
+    like_pretrained, or the explicit override for fixed mode. The no_resample
+    mode returns one None per spatial axis.
     """
     if adaptation_mode == "default_nnunet":
         return original_spacing
@@ -66,17 +58,13 @@ def new_spacing_from_mode(
         return pretrain_spacing
     else:
         raise ValueError(
-            f"Unepexpected adaptation mode passed: {adaptation_mode}. Choose from {get_args(ADAPTATION_MODES)}"
+            f"Unexpected adaptation mode: {adaptation_mode}. Choose from {get_args(ADAPTATION_MODES)}"
         )
 
 
 def get_new_normalization_format(original_config: ConfigurationManager) -> list[str]:
-    """Sets the normalization scheme for all channels to ZScoreNormalization.
-    Temporary Solution until there is a better way to do this.
-
-    :param original_config: The original configuration manager."""
+    """Use Z-score normalization for each channel in the original plans."""
     norm_scheme = original_config.normalization_schemes
-    # ToDo: Allow override for CT-Score normalization (e.g. override spacing mode & use default nnU-Net norm)
     return ["ZScoreNormalization" for _ in norm_scheme]
 
 
@@ -98,7 +86,7 @@ def preprocess_like_nnssl(
     """
     dataset_name = convert_id_to_dataset_name(dataset_id)
     print(f"Preprocessing dataset {dataset_name}")
-    # Check if nnUNetPLans exists or ResEncL/M/S or whatever
+    # Accept both standard nnU-Net and residual encoder plans.
     potential_plans = ["nnUNetPlans.json"] + [
         f"nnUNetResEncUNet{k}Plans.json" for k in "_M_L_XL".split("_")
     ]
@@ -152,9 +140,6 @@ def preprocess_like_nnssl(
             "recommended_downstream_patchsize"
         ],
         "citations": citations,
-        # ToDo (Maybe): Add pretrain patch size here instead of overwriting?
-        #   Also might make sense to add info on the recommended patch size for downstream training.
-        #   Also could help to give info if e.g. pos. Embedding should be re-initialized or not.
     }
     # Save important info for pretraining
     adapted_plans.plans["pretrain_info"] = pretrain_info

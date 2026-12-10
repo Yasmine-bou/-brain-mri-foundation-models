@@ -1,42 +1,20 @@
+# Reproduce the figures and tables from the archived scores.
+numpy==2.2.6
+matplotlib==3.10.7
 
-# ============================================================
-# Brain MRI Foundation Models — EPFL CS-433 (Fall 2026)
-# Python dependencies
-# ============================================================
+# Host preprocessing and dataset inspection.
+blosc2==3.10.2
+nibabel==5.3.2
+pandas==2.2.3
+scikit-learn==1.6.1
+scipy==1.15.3
 
-# Deep learning
-torch
-torchvision
+# Analysis notebooks 07-09 (styled tables, dataset class, score models).
+jinja2==3.1.6
+torch==2.15.0
 
-# Medical image processing and segmentation
-monai
-nibabel
-SimpleITK
-
-# Preprocessed SSL3D / nnU-Net data loading
-blosc2
-
-# Numerical computing and scientific utilities
-numpy
-scipy
-scikit-learn
-
-# Data manipulation
-pandas
-
-# Visualization
-matplotlib
-seaborn
-
-# Progress bars and utilities
-tqdm
-PyYAML
-
-# Jupyter notebooks
+# Optional interactive notebook and local development tools.
 jupyterlab
 ipykernel
-
-# Code quality and testing
-pytest
 pre-commit
-ruff
+ruff==0.9.10

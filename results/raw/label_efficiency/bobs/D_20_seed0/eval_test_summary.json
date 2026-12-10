@@ -1,0 +1,87 @@
+{
+  "split": "test",
+  "num_cases": 14,
+  "dice_1": {
+    "mean": 0.8431330594219194,
+    "std": 0.026513273271381445,
+    "num_valid": 14
+  },
+  "hd95_1": {
+    "mean": 1.2071067811865477,
+    "std": 0.20710678118654754,
+    "num_valid": 14
+  },
+  "dice_2": {
+    "mean": 0.8604333252564242,
+    "std": 0.024479276822899132,
+    "num_valid": 14
+  },
+  "hd95_2": {
+    "mean": 1.2593961245843246,
+    "std": 0.23828248831823023,
+    "num_valid": 14
+  },
+  "dice_3": {
+    "mean": 0.8116706544338069,
+    "std": 0.03596633804976814,
+    "num_valid": 14
+  },
+  "hd95_3": {
+    "mean": 1.3476866944057382,
+    "std": 0.33512982901133037,
+    "num_valid": 14
+  },
+  "dice_4": {
+    "mean": 0.9616603360937911,
+    "std": 0.006011769240675833,
+    "num_valid": 14
+  },
+  "hd95_4": {
+    "mean": 1.2943539903307237,
+    "std": 0.332207816628715,
+    "num_valid": 14
+  },
+  "dice_5": {
+    "mean": 0.9188104206856352,
+    "std": 0.013919493964919134,
+    "num_valid": 14
+  },
+  "hd95_5": {
+    "mean": 1.3181000113790886,
+    "std": 0.346056667534819,
+    "num_valid": 14
+  },
+  "dice_6": {
+    "mean": 0.917001111952704,
+    "std": 0.012856130515276204,
+    "num_valid": 14
+  },
+  "hd95_6": {
+    "mean": 1.5736382913385452,
+    "std": 0.5236418559226969,
+    "num_valid": 14
+  },
+  "dice_7": {
+    "mean": 0.8588513361661807,
+    "std": 0.0230092472960445,
+    "num_valid": 14
+  },
+  "hd95_7": {
+    "mean": 1.484042689948724,
+    "std": 0.545543118744757,
+    "num_valid": 14
+  },
+  "mean_dice": {
+    "mean": 0.881651463430066,
+    "std": 0.01102921768142136,
+    "num_valid": 14
+  },
+  "model": "ssl3d_full_finetune",
+  "dataset": "bobs",
+  "checkpoint": "/home/bouattou/brain-mri-label-efficiency-outputs/label_efficiency/bobs/D_20_seed0/best.pt",
+  "checkpoint_sha256": "60b561ce04d890bfd147a2b7140dcca35a567df606fb5ace02f11d72b1489d71",
+  "best_epoch": 100,
+  "recorded_val_mean_dice": 0.8809512864827309,
+  "training_git_commit": "0e1356e36bb3f4da28530315dd904256873b09ee",
+  "evaluation_git_commit": "0e1356e36bb3f4da28530315dd904256873b09ee"
+}
