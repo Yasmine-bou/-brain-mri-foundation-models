@@ -6,9 +6,10 @@
 #     sbatch scripts/training/train_unet_izar.sbatch
 #
 # Run folders and the preprocessed data location can be set via RUN_NAME,
-# OUTPUT_ROOT and PREPROCESSED_ROOT. Other options are passed to the trainer.
+# OUTPUT_ROOT and PREPROCESSED_ROOT. Other options (e.g. --dataset bobs) are
+# passed to the trainer.
 
-#SBATCH --job-name=feta_unet
+#SBATCH --job-name=model_A
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
@@ -20,7 +21,7 @@
 set -euo pipefail
 
 CONTAINER="${CONTAINER:-$HOME/containers/ssl3d_nnunet.sif}"
-RUN_NAME="${RUN_NAME:-feta_unet_resencl_decoder_seed0}"
+RUN_NAME="${RUN_NAME:-A}"
 OUTPUT_ROOT="${OUTPUT_ROOT:-$PWD/outputs/unet}"
 PREPROCESSED_ROOT="${PREPROCESSED_ROOT:-$PWD/data/nnUNet_preprocessed}"
 
@@ -30,7 +31,6 @@ nvidia-smi --query-gpu=name,memory.total --format=csv
 
 apptainer exec --nv --bind "$HOME:$HOME" "$CONTAINER" \
     python -m scripts.training.train_unet \
-        --patch-size 128 \
         --num-workers "$SLURM_CPUS_PER_TASK" \
         "$@" \
         --run-name "$RUN_NAME" \
@@ -39,7 +39,7 @@ apptainer exec --nv --bind "$HOME:$HOME" "$CONTAINER" \
 
 echo "Training finished $(date); evaluating best.pt on the validation set"
 apptainer exec --nv --bind "$HOME:$HOME" "$CONTAINER" \
-    python -m scripts.training.evaluate_unet \
+    python -m scripts.training.evaluate \
         --run-dir "$OUTPUT_ROOT/$RUN_NAME" --preprocessed-root "$PREPROCESSED_ROOT" --split val
 
 echo "Finished $(date)"

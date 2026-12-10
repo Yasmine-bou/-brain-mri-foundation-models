@@ -47,24 +47,16 @@ from nnunetv2.preprocessing.preprocessors.default_preprocessor import (
     DefaultPreprocessor,
 )
 from nnunetv2.utilities.plans_handling.plans_handler import PlansManager
-# PATHS
 
-# Identifier of the FeTA nnU-Net dataset.
 DATASET_NAME = "Dataset101_FeTA"
 
-# Read nnU-Net data roots from the configured nnU-Net environment.
 RAW_DIR = Path(nnUNet_raw) / DATASET_NAME
 PREPROCESSED_DIR = Path(nnUNet_preprocessed) / DATASET_NAME
 
-# Location of the predefined subject-level split file
-# inside the preprocessing environment.
 SPLITS_PATH = Path("/opt/project_splits/feta_splits.json")
 
-# Name of the previously generated FeTA SSL3D plans file.
-# The filename records the target voxel spacing and normalization.
 PLANS_NAME = "ptPlans__SSL3D_FeTA____Spacing__1.00_1.00_1.00___Norm__Z.json"
 
-# Resolve the existing plans and dataset metadata files.
 PLANS_PATH = PREPROCESSED_DIR / PLANS_NAME
 DATASET_JSON_PATH = PREPROCESSED_DIR / "dataset.json"
 
@@ -131,43 +123,32 @@ def preprocess_split(
     RuntimeError
         If preprocessing outputs are incomplete or missing.
     """
-    # 1. Prepare the output directory
 
-    # Create the destination directory if it does not exist.
     output_folder.mkdir(parents=True, exist_ok=True)
 
     print(f"\n===== PREPROCESSING {split_name.upper()} =====")
     print(f"Subjects: {len(subject_ids)}")
-    # 2. Process each subject in the selected split
 
-    # Sorting gives a consistent processing order.
     for subject in sorted(subject_ids):
-        # Construct nnU-Net raw MRI and segmentation paths.
-        # _0000 indicates the first image channel.
         image_path = RAW_DIR / image_folder / f"{subject}_0000.nii.gz"
         label_path = RAW_DIR / label_folder / f"{subject}.nii.gz"
 
-        # Verify that the required source files exist.
         if not image_path.is_file():
             raise FileNotFoundError(image_path)
 
         if not label_path.is_file():
             raise FileNotFoundError(label_path)
 
-        # Base filename used for the preprocessed outputs.
         output_base = output_folder / subject
 
-        # Expected preprocessed image, segmentation, and metadata files.
         expected_files = [
             output_folder / f"{subject}.b2nd",
             output_folder / f"{subject}_seg.b2nd",
             output_folder / f"{subject}.pkl",
         ]
 
-        # Identify any outputs that are already present.
         existing = [p for p in expected_files if p.exists()]
 
-        # Do not overwrite correctly processed cases.
         if len(existing) == 3:
             print(f"Already processed: {subject}")
             continue
@@ -194,16 +175,12 @@ def preprocess_split(
             overwrite_existing=True,
         )
 
-        # Verify that preprocessing created all expected files.
         for path in expected_files:
             if not path.is_file():
                 raise RuntimeError(f"Expected output was not created: {path}")
 
         print(f"Processed: {subject}")
-    # 3. Final split-level verification
 
-    # Confirm that every requested subject has complete outputs.
-    # This includes subjects skipped because their files already existed.
     for subject in subject_ids:
         for suffix in (".b2nd", "_seg.b2nd", ".pkl"):
             path = output_folder / f"{subject}{suffix}"
@@ -220,9 +197,7 @@ def main():
     Training data is assumed to have been preprocessed previously.
     The same configuration is reused for validation and test cases.
     """
-    # 1. Load the original splits
 
-    # Read the predefined FeTA subject-level split definitions.
     with open(SPLITS_PATH, "r", encoding="utf-8") as f:
         splits = json.load(f)
 
@@ -230,50 +205,37 @@ def main():
     val_ids = splits["val"]
     test_ids = splits["test"]
 
-    # Verify the expected training, validation, and test sizes.
     assert len(train_ids) == 48
     assert len(val_ids) == 16
     assert len(test_ids) == 16
 
-    # Ensure all 80 subject identifiers are unique across splits.
     assert len(set(train_ids + val_ids + test_ids)) == 80
 
     print("===== FETA SPLITS =====")
     print(f"Train: {len(train_ids)}")
     print(f"Val:   {len(val_ids)}")
     print(f"Test:  {len(test_ids)}")
-    # 2. Load existing SSL3D plans
 
-    # Verify that the existing training-derived plans are available.
     if not PLANS_PATH.is_file():
         raise FileNotFoundError(PLANS_PATH)
 
-    # Verify that the nnU-Net dataset metadata is available.
     if not DATASET_JSON_PATH.is_file():
         raise FileNotFoundError(DATASET_JSON_PATH)
 
-    # Load the predefined SSL3D preprocessing plans.
     plans_manager = PlansManager(str(PLANS_PATH))
 
-    # Select the 3D full-resolution configuration.
     configuration_manager = plans_manager.get_configuration("3d_fullres")
 
-    # Load dataset-specific metadata.
     with open(DATASET_JSON_PATH, "r", encoding="utf-8") as f:
         dataset_json = json.load(f)
 
-    # Report the configuration reused across validation and test.
     print("\n===== SSL3D CONFIGURATION =====")
     print(f"Plans: {PLANS_NAME}")
     print(f"Spacing: {configuration_manager.spacing}")
     print(f"Normalization: {configuration_manager.normalization_schemes}")
-    # 3. Initialize the official nnU-Net preprocessor
 
-    # Use the official nnU-Net preprocessing implementation.
     preprocessor = DefaultPreprocessor(verbose=False)
-    # 4. Validation
 
-    # Preprocess validation subjects using the existing SSL3D plans.
     preprocess_split(
         split_name="validation",
         subject_ids=val_ids,
@@ -285,9 +247,7 @@ def main():
         configuration_manager=configuration_manager,
         dataset_json=dataset_json,
     )
-    # 5. Test
 
-    # Preprocess test subjects using the same training-derived plans.
     preprocess_split(
         split_name="test",
         subject_ids=test_ids,
@@ -299,7 +259,6 @@ def main():
         configuration_manager=configuration_manager,
         dataset_json=dataset_json,
     )
-    # 6. Display final preprocessing summary
 
     print("\n===== ALL DONE =====")
     print("Train: 48 (previously processed)")

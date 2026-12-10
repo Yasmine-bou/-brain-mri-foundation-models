@@ -1,9 +1,10 @@
 {
   "preprocessed_root": "/home/bouattou/brain-mri-foundation-models-git/data/nnUNet_preprocessed",
   "dataset": "feta",
-  "subset_manifest": "/home/bouattou/brain-mri-label-efficiency-outputs/label_efficiency/manifests/feta_10_seed0.json",
+  "subset_manifest": "/home/bouattou/model-a-shared-outputs.rc1aTHEk/manifests/feta_10_seed0.json",
   "num_train_subjects": null,
   "subset_seed": 0,
+  "decoder": "resencl",
   "channels": [
     32,
     64,
@@ -26,7 +27,7 @@
   "seed": 0,
   "val_every": 10,
   "val_overlap": 0.5,
-  "output_dir": "/home/bouattou/brain-mri-label-efficiency-outputs/label_efficiency/feta",
+  "output_dir": "/home/bouattou/model-a-shared-outputs.rc1aTHEk/feta",
   "run_name": "A_10_seed0",
   "resume": false,
   "device": "cuda",
@@ -74,6 +75,6 @@
       "sub-079"
     ]
   },
-  "git_commit": "0e1356e36bb3f4da28530315dd904256873b09ee",
-  "parameters": 16546888
+  "git_commit": "819bd396707bcb30566112afd03719c4509ac963",
+  "parameters": 26083144
 }

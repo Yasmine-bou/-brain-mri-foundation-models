@@ -46,27 +46,20 @@ import sys
 from pathlib import Path
 
 
-# Project paths and dataset configuration
-
 # Locate the repository root and enable imports from src/.
-# Note: this expression assumes the script's original location.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-# Import dataset-specific splitting and validation functions.
 from src.datasets.splits import split_bobs, split_feta, validate_splits  # noqa: E402
 
 
-# Default directories used to locate the source datasets.
 DATASETS = {
     "feta": PROJECT_ROOT / "data" / "FeTA" / "feta_2.4",
     "bobs": PROJECT_ROOT / "data" / "bobs" / "resampled75",
 }
 
-# FeTA participant metadata, including information used for stratification.
 FETA_METADATA = DATASETS["feta"] / "participants.tsv"
 
-# BOBs participant metadata used for participant-level splitting.
 BOBS_METADATA = DATASETS["bobs"] / "participants.csv"
 
 
@@ -93,8 +86,6 @@ def main():
     The actual stratification logic is implemented in
     src.datasets.splits, not in this command-line script.
     """
-
-    # 1. Parse command-line arguments
 
     parser = argparse.ArgumentParser(description=__doc__)
 
@@ -134,8 +125,6 @@ def main():
 
     data_dir = args.data_dir or DATASETS[args.dataset]
 
-    # 2. Generate FeTA splits
-
     if args.dataset == "feta":
         seed = 367 if args.seed is None else args.seed
 
@@ -159,8 +148,6 @@ def main():
             seed=seed,
         )
 
-    # 3. Generate BOBs splits
-
     else:
         seed = 559 if args.seed is None else args.seed
 
@@ -181,13 +168,9 @@ def main():
             seed=seed,
         )
 
-    # 4. Validate split independence
-
     # Check that no participant appears in multiple splits.
     # This prevents participant-level data leakage during evaluation.
     validate_splits(splits)
-
-    # 5. Save the generated splits
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -197,8 +180,6 @@ def main():
         json.dumps(splits, indent=2),
         encoding="utf-8",
     )
-
-    # 6. Display split-generation summary
 
     print(f"\nDataset: {args.dataset.upper()}")
     print(f"Seed: {seed}")

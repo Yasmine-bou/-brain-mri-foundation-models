@@ -1,6 +1,9 @@
 #!/bin/bash
-# Launch A/D runs with shared manifests and evaluate the checkpoint selected on validation.
+# Train model A or D on one label budget and evaluate its best checkpoint.
 # Usage: bash scripts/training/run_label_efficiency.sh {train|val|test} {A|D} {feta|bobs} TARGET [SEED]
+#   train  trains from LABEL_OUTPUT_ROOT/manifests/<dataset>_<target>_seed<seed>.json, then evaluates on val
+#   val    evaluates best.pt on the validation split
+#   test   evaluates best.pt on the test split (only after the validation evaluation)
 set -euo pipefail
 
 action=${1:?Use train, val or test}
@@ -12,8 +15,8 @@ seed=${5:-0}
 case "$target" in 5|10|15|20|30) ;; *) echo "Invalid target: $target" >&2; exit 2 ;; esac
 case "$dataset" in feta) patch=128 ;; bobs) patch=160 ;; *) exit 2 ;; esac
 case "$model" in
-    A) trainer=train_unet; evaluator=evaluate_unet; init=(--decoder resencl); eval_init=() ;;
-    D) trainer=train_finetune; evaluator=evaluate_finetune
+    A) trainer=train_unet; init=(); eval_init=() ;;
+    D) trainer=train_finetune
        checkpoint="${SSL3D_CHECKPOINT:-/opt/nnunet_resources/models/BaseMAETrainerExtendedHealth__nnsslPlans__onemmiso/fold_all/checkpoint_best.pth}"
        init=(--checkpoint "$checkpoint")
        eval_init=()
@@ -56,5 +59,5 @@ if [[ -e "$run/eval_${action}_cases.csv" || -e "$run/eval_${action}_summary.json
     echo "Evaluation outputs already exist in $run" >&2
     exit 1
 fi
-"${python_in_container[@]}" -m "scripts.training.$evaluator" \
+"${python_in_container[@]}" -m scripts.training.evaluate \
     --run-dir "$run" --split "$action" --preprocessed-root "$data_root" "${eval_init[@]}"

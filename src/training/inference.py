@@ -60,7 +60,7 @@ def predict_logits(
         model: Segmentation network, (B, 1, d, h, w) -> (B, K, d, h, w).
         image: (1, D, H, W) MRI volume (CPU or GPU).
         patch_size: Window size; each entry must be a multiple of the model's
-            ``size_divisor`` (16 for the default classic U-Net).
+            ``size_divisor`` (32 for models A-D).
         num_classes: K.
         overlap: Fraction of overlap between neighbouring windows.
         device: Inference device; the model must already be placed on it.

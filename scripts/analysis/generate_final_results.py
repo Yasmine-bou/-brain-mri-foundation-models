@@ -1,13 +1,12 @@
-#!/usr/bin/env python3
-"""Generate concise, publication-ready tables and figures for 28 MRI runs.
+"""Main tables and figures of the 28 archived runs (A, B, C, D; full data and label budgets).
 
-Usage (from repository root):
+Run from the repository root:
     python scripts/analysis/generate_final_results.py
-    python scripts/analysis/generate_final_results.py --raw-root results/raw --out-root results
-    python scripts/analysis/generate_final_results.py --new-model-a
+    python scripts/analysis/generate_final_results.py --out-root /tmp/copy --no-plot
 
-Dependencies: matplotlib (plots); the CSV analysis uses only Python standard library.
-Writes four CSV tables and four figures in PNG and PDF formats.
+Reads results/raw/{full_data,label_efficiency}/<dataset>/<run>/ and writes four CSV
+tables and six figures (PNG and PDF) to results/shared_decoder. The other analysis
+scripts import the run loader (inspect_runs) from this module.
 """
 
 from __future__ import annotations
@@ -37,7 +36,7 @@ SEGMENTATION_METRICS = {
     "assd": "ASSD (mm)",
 }
 MODEL_NAMES = {
-    "A": "U-Net from scratch",
+    "A": "Plain encoder + ResEncL decoder from scratch",
     "B": "Random frozen encoder + decoder",
     "C": "SSL3D frozen encoder + decoder",
     "D": "SSL3D fully fine-tuned",
@@ -46,6 +45,7 @@ COLORS = {"A": "#2471A3", "B": "#8C6BB1", "C": "#D18D31", "D": "#D04E4E"}
 
 
 def number(value):
+    """Float value, or None when missing or not finite."""
     try:
         v = float(value)
         return v if math.isfinite(v) else None
@@ -54,6 +54,7 @@ def number(value):
 
 
 def stats(values):
+    """Mean and sample standard deviation of the non-missing values."""
     values = [v for v in values if v is not None]
     return (
         (mean(values), stdev(values) if len(values) > 1 else 0.0)
@@ -63,11 +64,13 @@ def stats(values):
 
 
 def metric(summary, key, field="mean"):
+    """Read summary[key][field] from an evaluation summary, or None."""
     item = summary.get(key)
     return number(item.get(field)) if isinstance(item, dict) else None
 
 
 def fmt(x, precision=4):
+    """Format a number for a figure label."""
     return "—" if x is None else f"{x:.{precision}f}"
 
 
@@ -93,12 +96,21 @@ def save_csv(path, records, fields):
 
 
 def save_plot(fig, path):
-    fig.savefig(path.with_suffix(".png"), dpi=220, bbox_inches="tight")
-    fig.savefig(path.with_suffix(".pdf"), bbox_inches="tight")
+    """Save a figure as PNG and PDF, without timestamps so reruns give identical files."""
+    fig.savefig(
+        path.with_suffix(".png"),
+        dpi=220,
+        bbox_inches="tight",
+        metadata={"Software": None},
+    )
+    fig.savefig(
+        path.with_suffix(".pdf"), bbox_inches="tight", metadata={"CreationDate": None}
+    )
     print(f"  FIG: {path.with_suffix('.png')} / .pdf")
 
 
-def required_runs(raw, new_model_a=False):
+def required_runs(raw):
+    """Map (dataset, regime, model, budget) to the folder of each of the 28 runs."""
     output = {}
     for dataset, full_size in FULL_SIZES.items():
         for model in MODELS:
@@ -110,21 +122,16 @@ def required_runs(raw, new_model_a=False):
                 output[(dataset, "low", model, n)] = (
                     raw / "label_efficiency" / dataset / f"{model}_{n}_seed0"
                 )
-    if new_model_a:
-        for dataset, full_size in FULL_SIZES.items():
-            model_a = raw / "new_model_A" / dataset
-            output[(dataset, "full", "A", full_size)] = model_a / "A_full_seed0"
-            for n in SIZES:
-                output[(dataset, "low", "A", n)] = model_a / f"A_{n}_seed0"
     assert len(output) == 28
     return output
 
 
-def inspect_runs(raw, new_model_a=False):
+def inspect_runs(raw):
+    """Load and check the test scores, configuration and validation summary of every run."""
     runs = {}
     missing = []
     warnings = []
-    for key, folder in required_runs(raw, new_model_a).items():
+    for key, folder in required_runs(raw).items():
         dataset, regime, model, target = key
         summary_path = folder / "eval_test_summary.json"
         cases_path = folder / "eval_test_cases.csv"
@@ -155,31 +162,18 @@ def inspect_runs(raw, new_model_a=False):
             continue
         if valid_cases and abs(mean(valid_cases) - summary_mean) > 1e-4:
             warnings.append(f"{key}: per-case mean differs from summary by > 0.0001")
-        config = (
-            load_json(folder / "config.json")
-            if (folder / "config.json").exists()
-            else {}
-        )
-        if new_model_a and model == "A" and config.get("decoder") != "resencl":
+        config = load_json(folder / "config.json")
+        if model == "A" and config.get("decoder") != "resencl":
             missing.append(f"{key}: expected a plain encoder with the ResEncL decoder")
             continue
         val_path = folder / "eval_val_summary.json"
         validation = load_json(val_path) if val_path.exists() else {}
-        real_n = FULL_SIZES[dataset] if regime == "full" else None
-        if regime == "low":
-            selected = config.get("train_case_ids")
-            if isinstance(selected, list):
-                real_n = len(selected)
-            else:
-                # A manifest is an independent source for realized BOBs session counts.
-                manifest = raw / "manifests" / f"{dataset}_{target}_seed0.json"
-                if manifest.is_file():
-                    real_n = len(load_json(manifest).get("case_ids", []))
-                else:
-                    warnings.append(
-                        f"{key}: missing actual train count; using target {target}"
-                    )
-                    real_n = target
+        # Realized training size: BOBs budgets keep whole participants, so it can
+        # differ from the target.
+        real_n = len(config["train_case_ids"])
+        if regime == "full" and real_n != FULL_SIZES[dataset]:
+            missing.append(f"{key}: {real_n} training cases instead of all")
+            continue
         if summary.get("num_cases") is not None and summary["num_cases"] != len(cases):
             warnings.append(f"{key}: summary num_cases != per-case CSV row count")
         runs[key] = {
@@ -199,6 +193,7 @@ def inspect_runs(raw, new_model_a=False):
 
 
 def shared_test_checks(runs):
+    """Check that all runs share the test cases and that A and D share training cases."""
     warnings = []
     for dataset in FULL_SIZES:
         reference = runs[(dataset, "full", "A", FULL_SIZES[dataset])]["ids"]
@@ -232,7 +227,8 @@ def shared_test_checks(runs):
 
 
 def build_tables(runs, tables):
-    full, low, per_class, paired = [], [], [], []
+    """Write the full-data, label-efficiency and per-class tables."""
+    full, low, per_class = [], [], []
     for (dataset, regime, model, target), info in sorted(runs.items()):
         s = info["summary"]
         entry = {
@@ -277,7 +273,7 @@ def build_tables(runs, tables):
                     },
                 }
             )
-    # Paired comparisons are computed only when matching subjects exist in both runs.
+    # Paired D − A difference per budget, over the shared test cases.
     for dataset, full_size in FULL_SIZES.items():
         for regime, targets in (("full", (full_size,)), ("low", SIZES)):
             for n in targets:
@@ -295,20 +291,7 @@ def build_tables(runs, tables):
                     dv = number(d_by_id[cid]["mean_dice"])
                     if av is None or dv is None:
                         continue
-                    diff = dv - av
-                    diffs.append(diff)
-                    paired.append(
-                        {
-                            "dataset": dataset,
-                            "regime": regime,
-                            "target_cases": n,
-                            "actual_train_cases": a["actual_n"],
-                            "case_id": cid,
-                            "A_dice": av,
-                            "D_dice": dv,
-                            "D_minus_A_dice": diff,
-                        }
-                    )
+                    diffs.append(dv - av)
                 paired_mean, paired_sd = stats(diffs)
                 for e in full if regime == "full" else low:
                     if (
@@ -367,10 +350,11 @@ def build_tables(runs, tables):
             ),
         ],
     )
-    return full, low, paired, per_class
+    return full, low, per_class
 
 
-def make_plots(full, low, paired, figures, per_class):
+def make_plots(full, low, figures, per_class):
+    """Bar chart, label-efficiency curves, D − A gains and per-structure metrics."""
     try:
         import matplotlib
 
@@ -516,36 +500,18 @@ def make_plots(full, low, paired, figures, per_class):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--raw-root", type=Path, default=Path("results/raw"))
-    parser.add_argument("--out-root", type=Path)
+    parser.add_argument("--out-root", type=Path, default=Path("results/shared_decoder"))
     parser.add_argument("--no-plot", action="store_true")
-    model_a_options = parser.add_mutually_exclusive_group()
-    model_a_options.add_argument(
-        "--new-model-a",
-        action="store_true",
-        help="Use Model A runs with the shared ResEncL decoder.",
-    )
-    model_a_options.add_argument(
-        "--legacy-model-a",
-        action="store_true",
-        help="Rebuild the historical comparison using the original Classic U-Net.",
-    )
     args = parser.parse_args()
-    new_model_a = not args.legacy_model_a
-    if args.out_root is None:
-        args.out_root = Path(
-            "results/shared_decoder" if new_model_a else "results/old_A"
-        )
-    if new_model_a:
-        MODEL_NAMES["A"] = "Plain encoder + ResEncL decoder from scratch"
     figures, tables = args.out_root / "figures", args.out_root / "tables"
     figures.mkdir(parents=True, exist_ok=True)
     tables.mkdir(parents=True, exist_ok=True)
-    runs, warnings = inspect_runs(args.raw_root, new_model_a)
+    runs, warnings = inspect_runs(args.raw_root)
     warnings.extend(shared_test_checks(runs))
     print(f"Loaded {len(runs)}/28 required experiments")
-    full, low, paired, per_class = build_tables(runs, tables)
+    full, low, per_class = build_tables(runs, tables)
     if not args.no_plot:
-        make_plots(full, low, paired, figures, per_class)
+        make_plots(full, low, figures, per_class)
     if warnings:
         print("\nData quality warnings (please review):")
         for w in warnings:

@@ -13,11 +13,11 @@ We evaluate whether self-supervised 3D MRI features improve fetal and infant bra
 
 A is the baseline trained from scratch. B and C share the architecture and differ only in the encoder initialization, which isolates the effect of the pretrained features. D adds full fine-tuning.
 
-Model definitions live in [src/models](src/models). [Model A](src/models/plain_encoder_resencl_decoder.py)
-uses encoder stages from [the Classic U-Net](src/models/classic_unet.py).
-[Models B and C](src/models/frozen_resencl.py) share the architecture and differ in
-[encoder initialization](src/models/frozen_resencl_encoder.py).
-[Model D](src/models/finetuned_resencl.py) makes both components trainable.
+Model definitions live in [src/models](src/models): [model A](src/models/plain_encoder_resencl_decoder.py),
+[models B and C](src/models/frozen_resencl.py) (same architecture, different
+[encoder initialization](src/models/frozen_resencl_encoder.py)) and [model D](src/models/finetuned_resencl.py).
+All four are trained by the same loop ([src/training/engine.py](src/training/engine.py)): same data sampling,
+augmentation, loss, optimizer, schedule and checkpoint selection.
 
 ## Results
 
@@ -45,11 +45,11 @@ Two further analyses look inside the encoders: linear probes on each encoder sta
 | [notebooks](notebooks) | See [Notebooks](#notebooks) below |
 | [scripts/preprocessing](scripts/preprocessing), [scripts/validation](scripts/validation), [scripts/run_pipeline.py](scripts/run_pipeline.py) | Conversion to nnU-Net format, splits, preprocessing with the SSL3D plans, checks |
 | [scripts/experiments](scripts/experiments) | Label-efficiency subsets |
-| [scripts/training](scripts/training) | Training and evaluation of A, B, C, D and of the layer probes; Slurm wrappers |
+| [scripts/training](scripts/training) | One training script per model (A, B/C, D, layer probes), one evaluator for all models, Slurm wrappers |
 | [scripts/analysis](scripts/analysis) | Tables, figures, statistics, prediction export, feature export |
-| [scripts/tests](scripts/tests) | Unit and integration checks |
-| [src](src) | Library code: datasets, models, losses, augmentation, inference, metrics, statistics |
-| [results](results) | Archived run configurations, per-case scores, final tables and figures |
+| [scripts/tests](scripts/tests) | Unit tests, a CPU smoke test of training and evaluation, and checks on the real data |
+| [src](src) | Library code: datasets, models, training loop, losses, augmentation, inference, metrics, statistics |
+| [results](results) | Archived runs (`raw/`: configuration, training curve and per-case test scores of the 28 runs, label-budget manifests), final tables and figures (`shared_decoder/`), layer probes and latent-geometry inputs |
 
 ## Notebooks
 
@@ -68,8 +68,9 @@ Two further analyses look inside the encoders: linear probes on each encoder sta
 
 Two environments are used:
 
-- **Analysis (laptop, CPU):** Python 3.11 and [requirements.txt](requirements.txt), which pins every version.
-  These are enough to rebuild all tables and figures from the archived scores and to run notebooks 08 and 09, and notebook 07 except its two sections that need the MRI data (all tested from a fresh clone).
+- **Analysis (laptop, CPU):** Python 3.11 or later and [requirements.txt](requirements.txt), which pins every version.
+  These are enough to rebuild all tables and figures from the archived scores, to run the CPU tests, and to run
+  notebooks 08 and 09, and notebook 07 except its two sections that need the MRI data (all tested from a fresh clone).
 
       python -m pip install -r requirements.txt
 
@@ -83,20 +84,33 @@ From the repository root, without any MRI data or GPU:
     python scripts/analysis/generate_final_results.py
     python scripts/analysis/generate_supplementary_results.py
     python scripts/analysis/analyze_computational_cost.py
-    python -m unittest scripts.tests.test_label_subsets
 
-These commands write to results/shared_decoder and reproduce the committed tables exactly; we tested them from a fresh clone with Python 3.11. The historical Classic U-Net baseline is documented under [results/old_A](results/old_A). The [guide](REPRODUCIBILITY_GUIDE.md) covers everything that needs the data: preprocessing, training, evaluation, qualitative figures and notebooks 07–09.
+These commands write to results/shared_decoder and reproduce the committed tables exactly (tested from a fresh
+clone with Python 3.11 and later). Three files need the MRI data and are kept from the original run:
+`subgroup_metrics.csv`, `feta_patch_geometry.csv` and `subgroup_performance.*`. The
+[guide](REPRODUCIBILITY_GUIDE.md) covers everything that needs the data: preprocessing, training, evaluation,
+qualitative figures and notebooks 07–09.
+
+## Tests
+
+Without data or GPU (about one minute):
+
+    python -m unittest scripts.tests.test_label_subsets scripts.tests.test_metrics_and_statistics scripts.tests.test_training_smoke
+
+The smoke test trains A, B, C and D for two short epochs on synthetic volumes, with a tiny stand-in for the
+nnU-Net network, then resumes and evaluates them: it checks the code paths, not the results. Checks on the real
+data and the SSL3D weights are in section 6 of the guide.
 
 ## Data splits and model selection
 
 - **Fixed splits, by participant.** FeTA: 48 / 16 / 16 volumes for training / validation / test. BOBs: 42 / 15 / 14 sessions, with all sessions of an infant in the same split. The splits are committed in [data/splits](data/splits) and can be regenerated with `scripts.preprocessing.create_splits`.
-- **Model selection on validation.** Every run is validated every 10 epochs, and the checkpoint with the best validation Dice (`best.pt`) is evaluated once on the test set.
+- **Model selection on validation.** Every run is validated every 10 epochs, and the checkpoint with the best validation Dice (`best.pt`) is evaluated once on the test set with [scripts/training/evaluate.py](scripts/training/evaluate.py).
 - **No k-fold cross-validation.** One training run takes 1.5 to 4.9 GPU-hours, and the study has 28 runs. Instead, the uncertainty of every comparison is estimated on the test set with participant-level bootstrap intervals and exact sign-flip permutation tests, with Holm correction. All runs use seed 0.
-- **Hyperparameters.** Every run stores its full configuration in `results/raw/**/config.json`; the shared settings are in [LABEL_EFFICIENCY.md](LABEL_EFFICIENCY.md).
+- **Hyperparameters.** All models: 100 epochs of 250 iterations, batch size 1, patch edge 128 (FeTA) or 160 (BOBs), AdamW (weight decay 3e-5) with polynomial decay, cross-entropy + soft Dice, gradient clipping at 12, mixed precision. Learning rate 1e-4, except the pretrained encoder of D (1e-5). Every run stores its full configuration in `results/raw/**/config.json`; the label budgets are described in [LABEL_EFFICIENCY.md](LABEL_EFFICIENCY.md).
 
 ## Trained models
 
-The 28 trained checkpoints (A, B, C, D on all training scans, and A and D at 5, 10, 15, 20 and 30 scans, for both datasets) are available from the team on request. Place them as `<folder>/<dataset>/<run>/best.pt` with their `config.json`, where `<run>` is `A_full`, `D_5`, and so on; section 8 of the guide uses this layout. The pretrained SSL3D encoder is not redistributed here; it is published by its authors (see below).
+The 28 trained checkpoints (A, B, C, D on all training scans, and A and D at 5, 10, 15, 20 and 30 scans, for both datasets) are available from the team on request. Place them as `<folder>/<dataset>/<run>/best.pt`, where `<run>` is `A_full`, `D_5`, and so on; section 8 of the guide uses this layout. The pretrained SSL3D encoder is not redistributed here; it is published by its authors (see below).
 
 ## External code, models and data
 
@@ -104,7 +118,7 @@ The 28 trained checkpoints (A, B, C, D on all training scans, and A and D at 5, 
 - **nnU-Net v2** (planning, preprocessing, ResEnc architecture, augmentation through batchgenerators): Isensee et al., *nnU-Net*, Nature Methods 2021, [doi:10.1038/s41592-020-01008-z](https://doi.org/10.1038/s41592-020-01008-z); Isensee et al., *nnU-Net Revisited*, MICCAI 2024, [arXiv:2404.09556](https://arxiv.org/abs/2404.09556). [nnssl](https://github.com/MIC-DKFZ/nnssl) for the adaptation of the pretrained plans ([scripts/docker_fixes/like_nnssl.py](scripts/docker_fixes/like_nnssl.py) is a modified copy).
 - **Datasets:** FeTA 2.4 (Payette et al., Scientific Data 2021, [doi:10.1038/s41597-021-00946-3](https://doi.org/10.1038/s41597-021-00946-3)) and Baby Open Brains ([doi:10.1038/s41597-025-05404-y](https://doi.org/10.1038/s41597-025-05404-y)); access in [data/README.md](data/README.md).
 - **Score-based geometry** (notebook 09): variance-exploding score SDE of Song et al., ICLR 2021, [arXiv:2011.13456](https://arxiv.org/abs/2011.13456), in [src/analysis/score_geometry.py](src/analysis/score_geometry.py).
-- **Python libraries:** PyTorch, NumPy, SciPy, pandas, scikit-learn, Matplotlib, nibabel, Blosc2 and huggingface_hub (versions in [requirements.txt](requirements.txt)).
+- **Python libraries:** PyTorch, NumPy, SciPy, pandas, scikit-learn, Matplotlib, nibabel and Blosc2 (versions in [requirements.txt](requirements.txt)); huggingface_hub inside the Docker image only.
 
 ## Data protection
 

@@ -37,8 +37,9 @@ Use --dry-run to validate the dataset without writing output files.
 Important:
     - Existing non-empty output directories are not overwritten.
     - Input files are never modified.
-    - Segmentation label mappings are defined in src.datasets.bobs_utils.
-    - Anatomical class names are not inferred from numeric labels.
+    - The label mapping comes from configs/labels.json (via src.datasets.bobs_utils).
+    - dataset.json names the classes class_1..class_7; their tissues are listed
+      in configs/labels.json and data/README.md.
 """
 
 import argparse
@@ -50,11 +51,9 @@ from pathlib import Path
 import nibabel as nib
 
 # Locate the project root and make project modules importable.
-# Note: this path expression assumes the script's original location.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-# Import BOBs-specific validation, splitting, and label-mapping utilities.
 from src.datasets.bobs_utils import (  # noqa: E402
     EXPECTED_COUNTS,
     LABEL_MAP,
@@ -95,17 +94,12 @@ def convert(bobs_dir: Path, splits_file: Path, output: Path, dry_run: bool = Fal
     identifiers are duplicated, or the destination is non-empty.
     """
 
-    # 1. Load splits and locate MRI/mask pairs
-
-    # Read the predefined participant groups.
     groups = load_splits(splits_file)
 
     print("Participants:", {k: len(v) for k, v in groups.items()}, flush=True)
 
-    # Find MRI and segmentation pairs belonging to each split.
     pairs = find_pairs(bobs_dir, groups)
 
-    # Count MRI sessions in each split.
     counts = {k: len(v) for k, v in pairs.items()}
     print("Scans:", counts, flush=True)
 
@@ -116,7 +110,6 @@ def convert(bobs_dir: Path, splits_file: Path, output: Path, dry_run: bool = Fal
             f"Expected {EXPECTED_COUNTS} scans; found {counts}. No output written."
         )
 
-    # Define output directories for each data split.
     folders = {
         "train": ("imagesTr", "labelsTr"),
         "val": ("imagesVal", "labelsVal"),
@@ -126,15 +119,11 @@ def convert(bobs_dir: Path, splits_file: Path, output: Path, dry_run: bool = Fal
     cases = []
     seen = set()
 
-    # 2. Validate all source cases before writing files
-
     # Validate the WHOLE input before copying any files.
     for split, items in pairs.items():
         for participant, mri, mask in items:
-            # Generate a case identifier using participant and MRI metadata.
             case_id = make_case_id(participant, mri)
 
-            # Prevent duplicate identifiers, including across sessions.
             if case_id in seen:
                 raise ValueError(
                     f"Duplicate case ID: {case_id}; check sessions and filenames"
@@ -142,60 +131,42 @@ def convert(bobs_dir: Path, splits_file: Path, output: Path, dry_run: bool = Fal
 
             seen.add(case_id)
 
-            # Validate MRI and segmentation compatibility.
             validated_arrays(mri, mask)
 
-            # Store validated case information for conversion.
             cases.append((split, participant, case_id, mri, mask))
 
-    # Allow dataset validation without writing files.
     if dry_run:
         print(f"DRY RUN OK: {len(cases)} valid scan/mask pairs; nothing written.")
         return
 
-    # 3. Prepare the nnU-Net output directory
-
-    # Protect existing converted data from accidental overwriting.
     if output.exists() and any(output.iterdir()):
         raise FileExistsError(
             f"Output folder is not empty: {output}. Refusing to overwrite."
         )
 
-    # Create the image and label directories for all splits.
     for names in folders.values():
         for folder in names:
             (output / folder).mkdir(parents=True, exist_ok=True)
 
-    # 4. Copy MRI volumes and convert segmentation masks
-
-    # Track the origin, participant, and split of every converted case.
     manifest = []
 
     for split, participant, case_id, mri_path, seg_path in cases:
-        # Select output folders associated with the current split.
         img_folder, seg_folder = folders[split]
 
         # nnU-Net uses the _0000 suffix for the first imaging channel.
         out_mri = output / img_folder / f"{case_id}_0000.nii.gz"
         out_seg = output / seg_folder / f"{case_id}.nii.gz"
 
-        # Copy the MRI without modifying voxel intensities or geometry.
         shutil.copy2(mri_path, out_mri)  # unchanged MRI, no preprocessing here
 
-        # Reload the validated segmentation data.
         seg, raw = validated_arrays(mri_path, seg_path)
 
-        # Apply the predefined BOBs label mapping while preserving
-        # the original segmentation affine and header information.
         new_seg = nib.Nifti1Image(remap_mask(raw), seg.affine, seg.header.copy())
 
-        # Store segmentation labels using unsigned 8-bit integers.
         new_seg.set_data_dtype("uint8")
 
-        # Save the converted segmentation mask.
         nib.save(new_seg, str(out_seg))
 
-        # Record the original file locations for traceability.
         manifest.append(
             {
                 "case_id": case_id,
@@ -206,10 +177,7 @@ def convert(bobs_dir: Path, splits_file: Path, output: Path, dry_run: bool = Fal
             }
         )
 
-    # 5. Generate nnU-Net dataset metadata
-
-    # BOBs9 source codes are verified; anatomical names for this derivative are unavailable.
-    # The target segmentation labels are documented numerically.
+    # Generic class names, as in the archived preprocessing (names do not affect nnU-Net).
     dataset = {
         "channel_names": {"0": "T2w"},
         "labels": {"background": 0, **{f"class_{i}": i for i in range(1, 8)}},
@@ -218,18 +186,15 @@ def convert(bobs_dir: Path, splits_file: Path, output: Path, dry_run: bool = Fal
         "description": "BOBs9; numeric labels remapped to 0..7; see label_mapping.json",
     }
 
-    # Save the dataset description required by nnU-Net.
     (output / "dataset.json").write_text(
         json.dumps(dataset, indent=2) + "\n", encoding="utf-8"
     )
 
-    # Save the original-to-target segmentation label mapping.
     (output / "label_mapping.json").write_text(
         json.dumps({str(k): v for k, v in LABEL_MAP.items()}, indent=2) + "\n",
         encoding="utf-8",
     )
 
-    # Save the conversion manifest for reproducibility and provenance.
     (output / "conversion_manifest.json").write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )

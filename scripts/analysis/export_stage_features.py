@@ -7,7 +7,7 @@ points) and can be analysed anywhere, e.g. with implicit manifold diffusion.
 
 Three encoders, all with the ResEncL architecture:
     random      random weights (as in model B; same seed)
-    pretrained  SSL3D weights (as in models B/C)
+    pretrained  SSL3D weights (as in model C)
     finetuned   the encoder of model D after fine-tuning (needs D's best.pt)
 
 The sampled positions depend only on the ground truth and the seed, never on
@@ -43,13 +43,14 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from scripts.training.train_unet import NUM_CLASSES, ROOT
 from src.datasets.ssl3d_dataset import SSL3DDataset
 from src.models.frozen_resencl import DEFAULT_CHECKPOINT
 from src.models.frozen_resencl_encoder import make_frozen_encoder
+from src.training.engine import NUM_CLASSES, ROOT
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Read the encoder, the stages and the sampling options."""
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -153,6 +154,7 @@ def block_labels(
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Sample pure blocks of every validation volume and save their features per stage."""
     args = parse_args(argv)
     args.out_dir.mkdir(parents=True, exist_ok=True)
     device = torch.device(args.device)

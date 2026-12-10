@@ -72,7 +72,7 @@ def main():
         default=Path("results/shared_decoder/computational_cost"),
     )
     args = parser.parse_args()
-    runs, warnings = inspect_runs(args.raw_root, new_model_a=True)
+    runs, warnings = inspect_runs(args.raw_root)
     if warnings:
         raise ValueError("\n".join(warnings))
     hardware = {}

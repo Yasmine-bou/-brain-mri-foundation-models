@@ -31,18 +31,16 @@ class VESchedule:
         return self.sigma(t) * math.sqrt(2 * self.log_ratio)
 
 
-class NoisePredictor(
-    nn.Module
-):  # this class is a neural network that predicts the noise added to the data
-    """eps_hat(x, sigma): MLP on [x, embedding(log sigma)]."""
+class NoisePredictor(nn.Module):
+    """eps_hat(x, sigma): MLP on [x, embedding(log sigma)] predicting the added noise."""
 
     def __init__(self, dim, hidden=256, depth=4, emb_dim=64):
-        super().__init__()  # needed
+        super().__init__()
         self.noise_emb = nn.Sequential(
             nn.Linear(1, emb_dim), nn.SiLU(), nn.Linear(emb_dim, emb_dim)
         )
-        layers, width = [], dim + emb_dim  # initialize layers and width for the MLP
-        for _ in range(depth):  # repeat 4 times to create the MLP layers
+        layers, width = [], dim + emb_dim
+        for _ in range(depth):
             layers += [nn.Linear(width, hidden), nn.SiLU()]
             width = hidden
         layers.append(nn.Linear(width, dim))
@@ -73,17 +71,11 @@ def train(
     history, running = [], 0.0
     model.train()
     for step in range(steps):
-        x0 = X[
-            torch.randint(len(X), (batch,), generator=gen)
-        ]  # 1024 clean points drawn from Z
-        t = torch.rand(batch, generator=gen)  # a random time per point
-        sigma = schedule.sigma(t)  # random noise level per point
-        eps = torch.randn(
-            x0.shape, generator=gen
-        )  # random noise added to the clean points
-        loss = (
-            (model(x0 + sigma[:, None] * eps, sigma) - eps) ** 2
-        ).mean()  # loss = mean squared error between the predicted noise and the true noise
+        # A batch of clean points, one random noise level each, and the added noise.
+        x0 = X[torch.randint(len(X), (batch,), generator=gen)]
+        sigma = schedule.sigma(torch.rand(batch, generator=gen))
+        eps = torch.randn(x0.shape, generator=gen)
+        loss = ((model(x0 + sigma[:, None] * eps, sigma) - eps) ** 2).mean()
         opt.zero_grad(set_to_none=True)
         loss.backward()
         opt.step()

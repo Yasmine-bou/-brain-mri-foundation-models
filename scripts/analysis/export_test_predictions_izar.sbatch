@@ -50,7 +50,6 @@ print('\n'.join(p.name.removesuffix('.b2nd') for p in test.images))" | grep -v -
     echo "=== $dataset: ${#cases[@]} test volumes"
 
     for run_name in $RUNS; do
-        model="${run_name%%_*}"                         # A, B, C or D
         name="${run_name%_full}"                        # A_full -> A, A_5 -> A_5
         run_dir="$CKPT_ROOT/$dataset/$run_name"
         out="outputs/predictions/$dataset/$name"
@@ -64,23 +63,12 @@ print('\n'.join(p.name.removesuffix('.b2nd') for p in test.images))" | grep -v -
             continue
         fi
         echo "--- $run_name -> $out   ($(date +%H:%M))"
-        case "$model" in
-            A)
-                run -m scripts.training.evaluate_unet --run-dir "$run_dir" --split test \
-                    --preprocessed-root "$PREPROCESSED_ROOT" --save-predictions --no-surface-distances
-                cp "$run_dir/predictions_test/"*.npz "$out/" ;;
-            B|C)
-                case_args=()
-                for case in "${cases[@]}"; do case_args+=(--case-id "$case"); done
-                run -m scripts.training.export_frozen_predictions --checkpoint "$run_dir/best.pt" \
-                    --preprocessed-root "$PREPROCESSED_ROOT" --out-dir "$out" "${case_args[@]}" ;;
-            D)
-                run -m scripts.training.evaluate_finetune --run-dir "$run_dir" --split test \
-                    --preprocessed-root "$PREPROCESSED_ROOT" --save-predictions
-                cp "$run_dir/predictions_test/"*.npz "$out/" ;;
-            *)
-                echo "unknown model in run name $run_name"; exit 1 ;;
-        esac
+        export_dir="outputs/prediction_exports/$dataset/$name"
+        case_args=()
+        for case in "${cases[@]}"; do case_args+=(--case-id "$case"); done
+        run -m scripts.training.evaluate --run-dir "$run_dir" --split test \
+            --preprocessed-root "$PREPROCESSED_ROOT" --out-dir "$export_dir" "${case_args[@]}"
+        cp "$export_dir/predictions_test/"*.npz "$out/"
         echo "$dataset $name: $(ls "$out" | grep -c '\.npz$') prediction files"
     done
 done

@@ -1,8 +1,10 @@
 {
   "preprocessed_root": "/home/bouattou/brain-mri-foundation-models-git/data/nnUNet_preprocessed",
   "dataset": "feta",
+  "subset_manifest": null,
   "num_train_subjects": null,
   "subset_seed": 0,
+  "decoder": "resencl",
   "channels": [
     32,
     64,
@@ -21,12 +23,12 @@
   "foreground_prob": 0.33,
   "no_amp": false,
   "grad_clip": 12.0,
-  "num_workers": 4,
+  "num_workers": 8,
   "seed": 0,
   "val_every": 10,
   "val_overlap": 0.5,
-  "output_dir": "/home/bouattou/brain-mri-foundation-models-git/outputs/unet",
-  "run_name": "feta_unet_nnaug_patch128_seed0_full",
+  "output_dir": "/home/bouattou/model-a-shared-outputs.rc1aTHEk/feta",
+  "run_name": "A_full_seed0",
   "resume": false,
   "device": "cuda",
   "train_case_ids": [
@@ -79,6 +81,7 @@
     "sub-078",
     "sub-079"
   ],
-  "git_commit": "b63245a95173caeaec82628e030c565e507405f5",
-  "parameters": 16546888
+  "training_subset": null,
+  "git_commit": "819bd396707bcb30566112afd03719c4509ac963",
+  "parameters": 26083144
 }

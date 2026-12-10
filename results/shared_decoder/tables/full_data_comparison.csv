@@ -1,9 +1,9 @@
 dataset,regime,model,model_description,target_cases,actual_train_cases,test_cases,mean_dice,std_dice,mean_hd95,hd95_finite_classes,mean_vs,vs_finite_classes,mean_assd,assd_finite_classes,validation_mean_dice,validation_std_dice,source,paired_mean_D_minus_A,paired_std_D_minus_A
-bobs,full,A,Plain encoder + ResEncL decoder from scratch,42,42,14,0.880274789503999,0.011014860482403051,1.334360825767859,7,,0,,0,,,results/raw/new_model_A/bobs/A_full_seed0/eval_test_summary.json,,
+bobs,full,A,Plain encoder + ResEncL decoder from scratch,42,42,14,0.880274789503999,0.011014860482403051,1.334360825767859,7,,0,,0,,,results/raw/full_data/bobs/A/eval_test_summary.json,,
 bobs,full,B,Random frozen encoder + decoder,42,42,14,0.8602059443313219,0.014484560193254873,1.6239744173499038,7,0.9630767866831945,7,0.6096982653887345,7,0.8622226906095267,0.015541113285981548,results/raw/full_data/bobs/B/eval_test_summary.json,,
 bobs,full,C,SSL3D frozen encoder + decoder,42,42,14,0.8702641543559279,0.012414813934908843,1.4778705181853267,7,0.9628462783091822,7,0.5664217331667099,7,0.8716347613458076,0.013145502935255408,results/raw/full_data/bobs/C/eval_test_summary.json,,
 bobs,full,D,SSL3D fully fine-tuned,42,42,14,0.8839900571525691,0.011535778732656233,1.315261412830192,7,,0,,0,,,results/raw/full_data/bobs/D/eval_test_summary.json,0.0037152676485701958,0.004776453077219731
-feta,full,A,Plain encoder + ResEncL decoder from scratch,48,48,16,0.8220420137501725,0.09265467574565978,1.9972038644552657,7,,0,,0,,,results/raw/new_model_A/feta/A_full_seed0/eval_test_summary.json,,
+feta,full,A,Plain encoder + ResEncL decoder from scratch,48,48,16,0.8220420137501725,0.09265467574565978,1.9972038644552657,7,,0,,0,,,results/raw/full_data/feta/A/eval_test_summary.json,,
 feta,full,B,Random frozen encoder + decoder,48,48,16,0.8039749429175331,0.09909269790034317,2.291881948149193,7,,0,,0,,,results/raw/full_data/feta/B/eval_test_summary.json,,
 feta,full,C,SSL3D frozen encoder + decoder,48,48,16,0.810581683298569,0.0941793519064006,2.1988250984004782,7,,0,,0,,,results/raw/full_data/feta/C/eval_test_summary.json,,
 feta,full,D,SSL3D fully fine-tuned,48,48,16,0.8299275719593343,0.08092104576427779,1.9182247000683565,7,,0,,0,,,results/raw/full_data/feta/D/eval_test_summary.json,0.007885558209161918,0.02040028950121859

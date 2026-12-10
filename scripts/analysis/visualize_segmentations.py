@@ -126,7 +126,7 @@ def main():
     )
     args = parser.parse_args()
     if args.quality_review:
-        runs, _ = inspect_runs(args.raw_root, new_model_a=True)
+        runs, _ = inspect_runs(args.raw_root)
         quality_review(runs, args.data_root, args.out_root / "figures")
         return
     if args.prediction_root is None:
@@ -154,7 +154,7 @@ def main():
         raise SystemExit("Missing prediction files:\n" + "\n".join(map(str, missing)))
     import blosc2
 
-    runs, _ = inspect_runs(args.raw_root, new_model_a=True)
+    runs, _ = inspect_runs(args.raw_root)
     for role in roles:
         difficult = role != "median"
         selected = [row for row in selection if row["role"] == role]

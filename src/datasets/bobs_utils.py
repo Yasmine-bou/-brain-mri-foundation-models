@@ -10,8 +10,7 @@ from pathlib import Path
 import nibabel as nib
 import numpy as np
 
-# Original BOBs9 voxel codes -> consecutive nnU-Net class indices.
-# These are numeric IDs, NOT verified anatomical names.
+# BOBs9 voxel codes -> consecutive class indices 0-7 (tissue names in configs/labels.json).
 LABEL_MAP = {
     int(code): label
     for code, label in json.loads(

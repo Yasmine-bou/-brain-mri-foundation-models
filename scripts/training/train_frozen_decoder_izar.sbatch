@@ -4,7 +4,7 @@
 # Submit from the repository root on Izar (create the log folder once):
 #     mkdir -p logs
 #     RUN_NAME=feta_C sbatch scripts/training/train_frozen_decoder_izar.sbatch \
-#         --dataset feta --encoder pretrained --patch-size 128 --skip-final-eval
+#         --dataset feta --encoder pretrained --skip-final-eval
 #
 # Extra arguments are passed to train_frozen_decoder.py; RUN_NAME sets the run folder.
 #

@@ -252,7 +252,7 @@ def main():
         help="Recompute geometry and subgroup analyses using the local datasets.",
     )
     args = parser.parse_args()
-    runs, warnings = inspect_runs(args.raw_root, new_model_a=True)
+    runs, warnings = inspect_runs(args.raw_root)
     warnings.extend(shared_test_checks(runs))
     if warnings:
         raise ValueError("\n".join(warnings))

@@ -2,13 +2,18 @@
 
 ## 1. Rebuild tables and figures from archived scores
 
-Run from the repository root with Python 3.11.
+Run from the repository root with Python 3.11 or later.
 
     python -m pip install -r requirements.txt
     python scripts/analysis/generate_final_results.py
     python scripts/analysis/generate_supplementary_results.py
+    python scripts/analysis/analyze_computational_cost.py
 
-The final 28 runs use results/raw/new_model_A for A and results/raw/full_data and results/raw/label_efficiency for B/C/D. The analysis checks test membership and matching A/D training IDs before producing the supplementary outputs. The old A artifacts remain available through --legacy-model-a. Use --out-root to generate an independent copy. The main generator also supports --no-plot.
+The 28 runs are archived in results/raw: `full_data/<dataset>/{A,B,C,D}` and
+`label_efficiency/<dataset>/{A,D}_<n>_seed0` for n = 5, 10, 15, 20, 30. Each folder holds the run's
+config.json, metrics.csv (one row per epoch) and its test evaluation (eval_test_cases.csv,
+eval_test_summary.json). The scripts check test membership and matching A/D training IDs before
+writing anything. Use --out-root to generate an independent copy; the main generator also supports --no-plot.
 
 The subgroup figure, subgroup CSV and FeTA patch geometry are included from the local-data run. To recompute them, place the data as described in the [data guide](data/README.md), install Blosc2, then run:
 
@@ -16,10 +21,10 @@ The subgroup figure, subgroup CSV and FeTA patch geometry are included from the 
 
 For the Overleaf manuscript, import the required figure PDFs from results/shared_decoder/figures. The CSV tables in results/shared_decoder/tables contain the values used in the figures and comparisons.
 
-For custom runs, use the following commands to inspect one run or compare a matching A/D pair:
+For new runs, use the following commands to inspect one run or compare a matching A/D pair:
 
-    python -m scripts.analysis.analyze_runs results/raw/new_model_A/feta/A_full_seed0
-    python -m scripts.analysis.aggregate_ad_label_efficiency --out-dir results/custom_ad A=results/raw/new_model_A/feta/A_5_seed0 D=results/raw/label_efficiency/feta/D_5_seed0
+    python -m scripts.analysis.analyze_runs results/raw/full_data/feta/A
+    python -m scripts.analysis.aggregate_ad_label_efficiency --out-dir outputs/custom_ad A=results/raw/label_efficiency/feta/A_5_seed0 D=results/raw/label_efficiency/feta/D_5_seed0
 
 ## 2. Prepare the data
 
@@ -79,32 +84,38 @@ from scratch with the project's image.
 
 ## 3. Train and evaluate
 
-Use the matching nnSSL environment with PyTorch, CUDA and a GPU. On an Apptainer cluster, create a SIF from the project image and run the Python commands inside it with the repository, data and output folders mounted. Use --patch-size 128 for FeTA and --patch-size 160 for BOBs. The archived config.json for each run gives its settings and source commit. Match that config for comparisons to the archived scores.
+Use the matching nnSSL environment with PyTorch, CUDA and a GPU. On an Apptainer cluster, create a SIF from
+the project image and run the Python commands inside it with the repository, data and output folders mounted.
+The patch edge defaults to 128 for FeTA and 160 for BOBs, as in the study. The archived config.json of each
+run gives all its settings and source commit.
 
-The following are full-data FeTA examples from inside the container. SSL3D_CHECKPOINT points to the original checkpoint in that environment.
+All four trainers share the loop of [src/training/engine.py](src/training/engine.py) and its options
+(`--help`). The following are full-data FeTA examples from inside the container. SSL3D_CHECKPOINT points
+to the original checkpoint in that environment.
 
     DATA=data/nnUNet_preprocessed
     RUNS=outputs/reproduction
-    python -m scripts.training.train_unet --dataset feta --preprocessed-root "$DATA" --patch-size 128 --decoder resencl --seed 0 --num-workers 8 --output-dir "$RUNS" --run-name A
-    python -m scripts.training.train_frozen_decoder --dataset feta --preprocessed-root "$DATA" --patch-size 128 --encoder random --seed 0 --output-dir "$RUNS" --run-name B --skip-final-eval
-    python -m scripts.training.train_frozen_decoder --dataset feta --preprocessed-root "$DATA" --patch-size 128 --encoder pretrained --checkpoint "$SSL3D_CHECKPOINT" --seed 0 --output-dir "$RUNS" --run-name C --skip-final-eval
-    python -m scripts.training.train_finetune --dataset feta --preprocessed-root "$DATA" --patch-size 128 --checkpoint "$SSL3D_CHECKPOINT" --seed 0 --output-dir "$RUNS" --run-name D
+    python -m scripts.training.train_unet --dataset feta --preprocessed-root "$DATA" --num-workers 8 --output-dir "$RUNS" --run-name A
+    python -m scripts.training.train_frozen_decoder --dataset feta --preprocessed-root "$DATA" --encoder random --output-dir "$RUNS" --run-name B --skip-final-eval
+    python -m scripts.training.train_frozen_decoder --dataset feta --preprocessed-root "$DATA" --encoder pretrained --checkpoint "$SSL3D_CHECKPOINT" --output-dir "$RUNS" --run-name C --skip-final-eval
+    python -m scripts.training.train_finetune --dataset feta --preprocessed-root "$DATA" --checkpoint "$SSL3D_CHECKPOINT" --output-dir "$RUNS" --run-name D
 
-After selecting best.pt by validation Dice, evaluate the full test split:
+A run interrupted by the cluster continues with the same command and `--resume`. After training,
+one evaluator scores the best.pt of any model on the full test split (Dice, VS, HD95, ASSD):
 
-    python -m scripts.training.evaluate_unet --run-dir "$RUNS/A" --split test --preprocessed-root "$DATA"
-    python -m scripts.training.export_frozen_predictions --checkpoint "$RUNS/B/best.pt" --preprocessed-root "$DATA" --out-dir "$RUNS/B"
-    python -m scripts.training.export_frozen_predictions --checkpoint "$RUNS/C/best.pt" --pretrained-encoder "$SSL3D_CHECKPOINT" --preprocessed-root "$DATA" --out-dir "$RUNS/C"
-    python -m scripts.training.evaluate_finetune --run-dir "$RUNS/D" --split test --preprocessed-root "$DATA" --pretrained-encoder "$SSL3D_CHECKPOINT"
+    for model in A B C D; do
+        python -m scripts.training.evaluate --run-dir "$RUNS/$model" --split test --preprocessed-root "$DATA" --pretrained-encoder "$SSL3D_CHECKPOINT"
+    done
 
-For reduced budgets, generate the manifest for the dataset and pass the same --subset-manifest to A and D. The archived manifests are in results/raw/new_model_A/manifests. For example:
+For reduced budgets, generate the manifests once and pass the same --subset-manifest to A and D. The
+archived manifests are in results/raw/manifests; the command below recreates them exactly:
 
     python -m scripts.experiments.generate_label_subsets --dataset feta --preprocessed-root "$DATA" --out-dir "$RUNS/manifests" --seed 0
 
 For Slurm full-data jobs, use train_unet_izar.sbatch for A and
 train_frozen_decoder_izar.sbatch for B or C. Both accept CONTAINER,
 PREPROCESSED_ROOT and RUN_NAME. Set OUTPUT_ROOT for a custom Model A output
-location. Pass the dataset and patch size explicitly when switching cohorts.
+location, and pass `--dataset bobs` to switch cohorts.
 Use the Python command above for full-data D.
 
 For reduced-data Slurm jobs, label_efficiency_A.sbatch and
@@ -127,7 +138,11 @@ After validation, run the held-out evaluation on a GPU node with the same paths:
 
 The selected IDs are listed in [qualitative_selection.csv](results/shared_decoder/tables/qualitative_selection.csv). The archive contains the scores and configurations. Request prediction files or the original best.pt checkpoints from the project team if you need the matching masks.
 
-A and D export predictions by adding --save-predictions to their evaluation commands. Use copies of the original run directories for reevaluation. For B and C, call export_frozen_predictions with --case-id once per selected case and the corresponding --out-dir. Arrange the archives as <dataset>/<model>/<case_id>.npz under an ignored local folder such as outputs/qualitative_predictions.
+Export the masks with the evaluator: `--case-id` (repeatable) writes only the listed cases, without
+metrics, to `<out-dir>/predictions_test/`. Arrange the archives as <dataset>/<model>/<case_id>.npz under an
+ignored local folder such as outputs/qualitative_predictions.
+
+    python -m scripts.training.evaluate --run-dir "$RUNS/A" --out-dir outputs/export/feta/A --case-id sub-005
 
     python scripts/analysis/visualize_segmentations.py --prediction-root outputs/qualitative_predictions
 
@@ -139,9 +154,11 @@ The data inspection, splitting and preprocessing notebooks require the correspon
 
 ## 6. Run the checks
 
-From the repository root, run the fast manifest tests without data or PyTorch:
+From the repository root, run the tests that need neither data nor GPU: label-budget manifests,
+metrics and statistics on known cases, and a CPU smoke test that trains, resumes and evaluates A-D on
+synthetic volumes with a tiny stand-in for the nnU-Net network (about one minute):
 
-    python -m unittest scripts.tests.test_label_subsets
+    python -m unittest scripts.tests.test_label_subsets scripts.tests.test_metrics_and_statistics scripts.tests.test_training_smoke
 
 With preprocessed FeTA and BOBs data, check patch loading on CPU in the project Docker environment:
 
@@ -164,7 +181,7 @@ The scripts make the repository importable themselves.
     python scripts/analysis/generate_supplementary_results.py --with-local-data
     python scripts/analysis/analyze_computational_cost.py
 
-- **Runs.** A comes from `results/raw/new_model_A`, B/C/D from `results/raw/full_data`.
+- **Runs.** The full-data contrasts use `results/raw/full_data/<dataset>/{A,B,C,D}`.
 - **Paired tests.** The six paired comparisons use every sign permutation over
   participants, with one common sign for all BOBs sessions of the same infant.
   This assumes independent participants and differences that are symmetric
@@ -174,8 +191,8 @@ The scripts make the repository importable themselves.
   mean. The 95 % intervals are per comparison; Holm corrects the six p-values.
   The inference is about the checkpoints of the available seed. A non-significant
   result leaves the difference uncertain; clinical relevance is a separate question.
-- **Metrics.** The A/B/C/D evaluators write Dice, HD95, VS and ASSD to their usual
-  test files, which the main script reads to build the tables and figures. The
+- **Metrics.** The evaluator (scripts/training/evaluate.py) writes Dice, HD95, VS and
+  ASSD to the test files of each run, which the main script reads to build the tables and figures. The
   overall Dice is the mean of the per-case Dice, also used by the tests. For HD95,
   VS and ASSD, the overall value first averages the finite cases per class, then
   the classes with equal weight. VS = `1 - |Vpred - Vref| / (Vpred + Vref)`. A
@@ -183,14 +200,15 @@ The scripts make the repository importable themselves.
   infinite distance. ASSD averages the boundary-voxel distances in both
   directions, weighted by the number of boundary voxels. The spacing comes from
   the SSL3D plans after resampling (1 mm). Reference voxels labelled `-1` count as
-  background, as in the archived evaluation. Archived evaluations without VS or
+  background. Summaries written by the current evaluator give the 1-based epoch of
+  best.pt as `checkpoint_epoch`; the archived A summaries give it 0-based. Archived evaluations without VS or
   ASSD leave those cells empty. For B and C on BOBs, VS and ASSD were added to the
   existing test files from the archived masks, after checking shape, labels and
   per-class Dice.
 - **Rankings and subgroups.** Rankings group the BOBs sessions by infant and list
   only strictly positive gains or strictly negative losses. The subgroups compare
-  D−A and are exploratory; individual differences by age are in
-  `age_differences.csv`. To add image quality, have the volumes reviewed without
+  D−A and are exploratory; `--with-local-data` also writes the individual
+  differences by age to `age_differences.csv` (not archived: it lists ages per scan). To add image quality, have the volumes reviewed without
   showing scores or predictions: inspect the three planes with the same contrast
   setting and note blur, noise and artefacts. Use `good` if the boundaries stay
   readable, `limited` if some are hard to follow, `poor` if a whole region has
@@ -211,10 +229,10 @@ In the cluster environment, use the original full-data checkpoints and new outpu
 folders. The commands assume the checkpoint and data paths are set.
 
 ```bash
-python -m scripts.training.evaluate_unet --run-dir "$RUN_A" --preprocessed-root "$DATA" --split test --out-dir "$OUT/A" --save-predictions --benchmark
-python -m scripts.training.export_frozen_predictions --checkpoint "$BEST_B" --preprocessed-root "$DATA" --out-dir "$OUT/B" --save-predictions --benchmark
-python -m scripts.training.export_frozen_predictions --checkpoint "$BEST_C" --pretrained-encoder "$SSL3D" --preprocessed-root "$DATA" --out-dir "$OUT/C" --save-predictions --benchmark
-python -m scripts.training.evaluate_finetune --run-dir "$RUN_D" --preprocessed-root "$DATA" --split test --out-dir "$OUT/D" --save-predictions --benchmark
+for model in A B C D; do
+    python -m scripts.training.evaluate --run-dir "$CKPT_ROOT/feta/${model}_full" --preprocessed-root "$DATA" \
+        --pretrained-encoder "$SSL3D" --split test --out-dir "$OUT/feta/$model" --save-predictions --benchmark
+done
 ```
 
 Use the same GPU and container for A/B/C/D of one dataset. The timing includes the
@@ -224,9 +242,8 @@ dataset, put the JSON files under `<timing-root>/<dataset>/<model>/` and pass
 `--timing-root` to the cost analysis, which checks the cases and the recorded
 conditions before comparing times.
 
-Put the NPZ files under `outputs/predictions/<dataset>/<model>/`. For A and D, take
-them from the `predictions_test` subfolder of the outputs above; for B and C they
-are directly in the output folder. The command below uses the same slice for the
+Put the NPZ files under `outputs/predictions/<dataset>/<model>/`, from the
+`predictions_test` subfolder of the outputs above. The command below uses the same slice for the
 MRI, the reference and the four predictions. `--plane` chooses the axis of the
 preprocessed array. To pick cases from the ranking, give a CSV
 `dataset,role,case_id` with `--selection`.
@@ -257,20 +274,20 @@ without outputs.
 
 Commands used for the reported results (seed 0 everywhere):
 
-    # 08: test predictions of the 28 runs (CKPT_ROOT/<dataset>/<run>/best.pt, see "Trained models" in the README)
+    # Notebook 07: test predictions of the 28 runs (CKPT_ROOT/<dataset>/<run>/best.pt, see "Trained models" in the README)
     CKPT_ROOT=$HOME/checkpoints sbatch scripts/analysis/export_test_predictions_izar.sbatch
     CKPT_ROOT=$HOME/checkpoints RUNS="A_5 A_10 A_15 A_20 A_30 D_5 D_10 D_15 D_20 D_30" \
         sbatch scripts/analysis/export_test_predictions_izar.sbatch
 
-    # 09: linear probes, 30 epochs x 250 iterations, patch 128 (FeTA) / 160 (BOBs)
+    # Notebook 08: linear probes, 30 epochs x 250 iterations, patch 128 (FeTA) / 160 (BOBs)
     RUN_NAME=feta_probes_ssl3d  sbatch scripts/training/train_layer_probes_izar.sbatch --encoder pretrained
     RUN_NAME=feta_probes_random sbatch scripts/training/train_layer_probes_izar.sbatch --encoder random
     RUN_NAME=bobs_probes_ssl3d  sbatch scripts/training/train_layer_probes_izar.sbatch --encoder pretrained --dataset bobs
     RUN_NAME=bobs_probes_random sbatch scripts/training/train_layer_probes_izar.sbatch --encoder random --dataset bobs
 
-    # 10: voxel features of the validation brains (pure blocks, 300 points per class and volume)
-    sbatch scripts/analysis/export_stage_features_izar.sbatch                                # FeTA, stages 1-3, purity 0.9
-    sbatch scripts/analysis/export_stage_features_izar.sbatch --dataset bobs --stages 2 4    # BOBs, purity 0.9
+    # Notebook 09: voxel features of the validation brains (pure blocks, 300 points per class and volume)
+    sbatch scripts/analysis/export_stage_features_izar.sbatch --stages 2                             # FeTA, purity 0.9
+    sbatch scripts/analysis/export_stage_features_izar.sbatch --dataset bobs --stages 2              # BOBs, purity 0.9
     sbatch scripts/analysis/export_stage_features_izar.sbatch --dataset bobs --stages 3 --purity 0.6
 
 The BOBs stage 3 features use purity 0.6: at 0.9, too few 8 mm blocks were kept

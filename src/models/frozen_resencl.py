@@ -71,6 +71,7 @@ class FrozenEncoderDecoder(nn.Module):
         self.decoder = build_resencl_decoder(num_classes, decoder_seed)
         # Share the frozen encoder with the decoder instead of keeping a second copy.
         self.decoder.encoder = self.encoder
+        self.size_divisor = 2**5  # six stages, five downsamplings
 
     def train(self, mode: bool = True) -> FrozenEncoderDecoder:
         """Switch train/eval mode; the encoder always stays in eval mode."""

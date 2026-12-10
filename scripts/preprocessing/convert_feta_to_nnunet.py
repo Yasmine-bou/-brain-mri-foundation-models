@@ -36,23 +36,15 @@ from pathlib import Path
 
 import nibabel as nib
 import numpy as np
-# PATHS
 
-# Resolve the repository root from the script location.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-# Directory containing the original FeTA 2.4 subject folders.
 SOURCE_DIR = PROJECT_ROOT / "data" / "FeTA" / "feta_2.4"
 
-# Predefined and reproducible subject-level dataset splits.
 SPLITS_PATH = PROJECT_ROOT / "data" / "splits" / "feta_splits.json"
 
-# Destination directory for the nnU-Net raw FeTA dataset.
 OUTPUT_DIR = PROJECT_ROOT / "data" / "nnUNet_raw" / "Dataset101_FeTA"
-# FETA LABELS
 
-# Anatomical segmentation classes used in FeTA.
-# Background is 0; the seven foreground tissue classes are 1..7.
 FETA_LABELS = json.loads((PROJECT_ROOT / "configs/labels.json").read_text())["feta"]
 
 
@@ -83,20 +75,16 @@ def convert_feta_to_nnunet(dry_run: bool = False):
     FileExistsError
         If the destination directory is already non-empty.
     """
-    # 1. Load and validate existing splits
 
-    # Ensure the source dataset and split metadata are available.
     if not SOURCE_DIR.is_dir():
         raise FileNotFoundError(f"FeTA dataset not found: {SOURCE_DIR}")
 
     if not SPLITS_PATH.is_file():
         raise FileNotFoundError(f"Splits not found: {SPLITS_PATH}")
 
-    # Read the predefined training, validation, and test subject IDs.
     with open(SPLITS_PATH, "r", encoding="utf-8") as f:
         splits = json.load(f)
 
-    # Require exactly the three expected split names.
     if set(splits.keys()) != {"train", "val", "test"}:
         raise ValueError("Expected split keys: train, val, test.")
 
@@ -104,21 +92,16 @@ def convert_feta_to_nnunet(dry_run: bool = False):
     val_ids = splits["val"]
     test_ids = splits["test"]
 
-    # Combine all subject IDs for cross-split validation.
     all_ids = train_ids + val_ids + test_ids
 
-    # Verify the predefined split sizes.
     if (len(train_ids), len(val_ids), len(test_ids)) != (48, 16, 16):
         raise ValueError("Unexpected FeTA split sizes.")
 
-    # Ensure that no subject appears more than once.
     if len(all_ids) != len(set(all_ids)):
         raise ValueError("Duplicate subjects or overlap between splits.")
 
-    # Discover all available FeTA subject directories.
     subjects_on_disk = {p.name for p in SOURCE_DIR.glob("sub-*") if p.is_dir()}
 
-    # Ensure that split IDs and actual subject directories match exactly.
     if set(all_ids) != subjects_on_disk:
         raise ValueError(
             "Split IDs do not match FeTA subjects.\n"
@@ -132,20 +115,15 @@ def convert_feta_to_nnunet(dry_run: bool = False):
     print(f"Train: {len(train_ids)}")
     print(f"Val:   {len(val_ids)}")
     print(f"Test:  {len(test_ids)}")
-    # 2. Validate original MRI and segmentation files
 
-    # Store validated MRI/mask paths for later conversion.
     source_files = {}
 
     for subject in sorted(all_ids):
-        # FeTA stores anatomical images inside each subject's anat folder.
         anat_dir = SOURCE_DIR / subject / "anat"
 
-        # Find the T2-weighted MRI and corresponding segmentation mask.
         images = sorted(anat_dir.glob("*_T2w.nii.gz"))
         masks = sorted(anat_dir.glob("*_dseg.nii.gz"))
 
-        # Require exactly one image and one segmentation per subject.
         if len(images) != 1 or len(masks) != 1:
             raise ValueError(
                 f"{subject}: expected exactly one MRI and one mask; "
@@ -156,20 +134,15 @@ def convert_feta_to_nnunet(dry_run: bool = False):
         image_path = images[0]
         mask_path = masks[0]
 
-        # Ensure MRI and mask use the same reconstruction.
-        # The filename prefix identifies the underlying reconstruction.
         image_prefix = image_path.name.removesuffix("_T2w.nii.gz")
         mask_prefix = mask_path.name.removesuffix("_dseg.nii.gz")
 
         if image_prefix != mask_prefix:
             raise ValueError(f"{subject}: MRI and mask reconstruction mismatch.")
 
-        # Load NIfTI headers and image objects.
         image = nib.load(str(image_path))
         mask = nib.load(str(mask_path))
 
-        # Check dimensions.
-        # Voxel-wise segmentation requires matching spatial shapes.
         if image.shape != mask.shape:
             raise ValueError(f"{subject}: MRI/mask shape mismatch.")
 
@@ -188,12 +161,9 @@ def convert_feta_to_nnunet(dry_run: bool = False):
         # although their labels are integers 0 through 7.
         labels = np.asarray(mask.dataobj)
 
-        # Reject non-finite segmentation values.
         if not np.all(np.isfinite(labels)):
             raise ValueError(f"{subject}: mask contains NaN or Inf.")
 
-        # Confirm that floating-point mask values represent integers.
-        # A small tolerance accommodates numerical storage differences.
         if not np.all(
             np.isclose(
                 labels,
@@ -204,14 +174,11 @@ def convert_feta_to_nnunet(dry_run: bool = False):
         ):
             raise ValueError(f"{subject}: mask contains non-integer values.")
 
-        # Identify the distinct segmentation labels in the volume.
         unique_labels = np.unique(labels)
 
-        # Require all labels to belong to the FeTA label convention.
         if not np.all(np.isin(unique_labels, range(8))):
             raise ValueError(f"{subject}: unexpected labels: {unique_labels}")
 
-        # Save validated file paths for the conversion step.
         source_files[subject] = (
             image_path,
             mask_path,
@@ -220,28 +187,22 @@ def convert_feta_to_nnunet(dry_run: bool = False):
     print("\nAll 80 MRI/mask pairs validated.")
     if dry_run:
         return
-    # 3. Create nnU-Net directories
 
-    # Avoid overwriting an existing conversion.
     if OUTPUT_DIR.exists() and any(OUTPUT_DIR.iterdir()):
         raise FileExistsError(
             f"Output directory already contains files: {OUTPUT_DIR}\n"
             "Rename or move the existing directory before rerunning."
         )
 
-    # Training folders (standard nnU-Net)
     images_tr = OUTPUT_DIR / "imagesTr"
     labels_tr = OUTPUT_DIR / "labelsTr"
 
-    # Validation folders (custom folders)
     images_val = OUTPUT_DIR / "imagesVal"
     labels_val = OUTPUT_DIR / "labelsVal"
 
-    # Test folders
     images_ts = OUTPUT_DIR / "imagesTs"
     labels_ts = OUTPUT_DIR / "labelsTs"
 
-    # Create all image and label directories.
     for folder in (
         images_tr,
         labels_tr,
@@ -251,7 +212,6 @@ def convert_feta_to_nnunet(dry_run: bool = False):
         labels_ts,
     ):
         folder.mkdir(parents=True, exist_ok=True)
-    # 4. Copy MRIs and convert segmentation masks
 
     def copy_subjects(subject_ids, image_folder, mask_folder):
         """
@@ -285,16 +245,12 @@ def convert_feta_to_nnunet(dry_run: bool = False):
             dst_image = image_folder / f"{subject}_0000.nii.gz"
             dst_mask = mask_folder / f"{subject}.nii.gz"
 
-            # Copy MRI without preprocessing.
             shutil.copy2(src_image, dst_image)
 
-            # Convert segmentation float32 -> uint8.
             seg = nib.load(str(src_mask))
 
-            # Round validated integer-valued labels before conversion.
             seg_data = np.rint(np.asarray(seg.dataobj)).astype(np.uint8)
 
-            # Create a new NIfTI segmentation while preserving metadata.
             seg_uint8 = nib.Nifti1Image(
                 seg_data,
                 seg.affine,
@@ -303,7 +259,6 @@ def convert_feta_to_nnunet(dry_run: bool = False):
 
             seg_uint8.set_data_dtype(np.uint8)
 
-            # Write the converted segmentation mask.
             nib.save(
                 seg_uint8,
                 str(dst_mask),
@@ -311,7 +266,6 @@ def convert_feta_to_nnunet(dry_run: bool = False):
 
             print(f"Converted {subject}")
 
-    # Convert training cases.
     print("\n===== CONVERTING TRAIN =====")
     copy_subjects(
         train_ids,
@@ -319,7 +273,6 @@ def convert_feta_to_nnunet(dry_run: bool = False):
         labels_tr,
     )
 
-    # Convert validation cases.
     print("\n===== CONVERTING VALIDATION =====")
     copy_subjects(
         val_ids,
@@ -327,16 +280,13 @@ def convert_feta_to_nnunet(dry_run: bool = False):
         labels_val,
     )
 
-    # Convert test cases.
     print("\n===== CONVERTING TEST =====")
     copy_subjects(
         test_ids,
         images_ts,
         labels_ts,
     )
-    # 5. Create dataset.json
 
-    # Define the nnU-Net input channel and segmentation classes.
     dataset_json = {
         "channel_names": {"0": "T2w"},
         "labels": FETA_LABELS,
@@ -344,14 +294,12 @@ def convert_feta_to_nnunet(dry_run: bool = False):
         "file_ending": ".nii.gz",
     }
 
-    # Save the nnU-Net dataset metadata.
     with open(
         OUTPUT_DIR / "dataset.json",
         "w",
         encoding="utf-8",
     ) as f:
         json.dump(dataset_json, f, indent=2)
-    # 6. Save split reference
 
     # For traceability only:
     # validation cases are NOT in nnU-Net imagesTr,
@@ -363,16 +311,13 @@ def convert_feta_to_nnunet(dry_run: bool = False):
         }
     ]
 
-    # Preserve the selected subject split for later reference.
     with open(
         OUTPUT_DIR / "splits_final.json",
         "w",
         encoding="utf-8",
     ) as f:
         json.dump(split_reference, f, indent=2)
-    # 7. Verify output
 
-    # Verify that the expected number of files was generated.
     assert len(list(images_tr.glob("*.nii.gz"))) == 48
     assert len(list(labels_tr.glob("*.nii.gz"))) == 48
 

@@ -100,14 +100,8 @@ def surface_distances(
     )
 
 
-def hd95_score(pred, target, label, spacing, ignore_index=-1) -> float:
-    """Return the pooled 95th percentile, NaN for both empty or Inf for one empty."""
-    distances = surface_distances(pred, target, label, spacing, ignore_index)
-    return float(distances[0] if distances.size == 1 else np.percentile(distances, 95))
-
-
 def volume_similarity(prediction, target, label):
-    """Return 1 - |pred - truth| / (pred + truth) for class voxel counts."""
+    """1 - |Vpred - Vref| / (Vpred + Vref) from class voxel counts; NaN if both are empty."""
     if prediction.shape != target.shape:
         raise ValueError("Prediction and target shapes must match.")
     predicted = np.count_nonzero(prediction == label)
@@ -117,7 +111,7 @@ def volume_similarity(prediction, target, label):
 
 
 def assd_score(prediction, target, label, spacing):
-    """Average the pooled nearest-surface distances in both directions."""
+    """Average symmetric surface distance: mean of the pooled distances of both directions."""
     return float(np.mean(surface_distances(prediction, target, label, spacing)))
 
 
@@ -152,6 +146,8 @@ def evaluate_segmentation(
             "vs": volume_similarity(pred, target, label),
         }
         if compute_distances:
+            # One distance computation for both metrics. A single value is the NaN
+            # (class absent from both masks) or Inf (absent from one) sentinel.
             distances = surface_distances(pred, target, label, spacing)
             results[label]["hd95"] = float(
                 distances[0] if distances.size == 1 else np.percentile(distances, 95)
@@ -162,7 +158,7 @@ def evaluate_segmentation(
 
 
 def summarize_metrics(rows, split):
-    """Summarize finite case values and count absent or undefined measurements."""
+    """Mean and std of every metric over the finite case values, with NaN/Inf counts."""
     summary = {"split": split, "num_cases": len(rows)}
     for key in rows[0]:
         if key == "case_id":

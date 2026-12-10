@@ -1,4 +1,9 @@
-"""Time one warm-up and one synchronous full-volume inference per case."""
+"""Optional inference timing (``--benchmark`` of scripts/training/evaluate.py).
+
+The first volume is predicted once without timing (warm-up); every volume is
+then timed with CUDA synchronisation. Data loading, metrics and writing the
+masks are not included.
+"""
 
 import json
 from time import perf_counter
@@ -11,6 +16,7 @@ from src.training.inference import predict_segmentation
 def timed_prediction(
     timings, case_id, model, image, patch, classes, overlap, device, amp
 ):
+    """Predict one volume; if ``timings`` is a dict, record its duration there."""
     device = torch.device(device)
     args = (model, image, patch, classes, overlap, device, amp)
     if timings is None:
@@ -28,6 +34,7 @@ def timed_prediction(
 
 
 def save_timings(path, timings, patch, overlap, device, amp):
+    """Write the timings with the hardware and inference settings (no-op without timings)."""
     if timings is None:
         return
     device = torch.device(device)

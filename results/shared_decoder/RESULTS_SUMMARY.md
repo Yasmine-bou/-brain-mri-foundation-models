@@ -1,6 +1,7 @@
 # Segmentation experiments — 28-run results
 
-Generated from the original per-run JSON and per-case CSV files.
+Values from the tables of this folder, which the scripts of scripts/analysis compute from the
+archived runs in results/raw.
 
 Model A trains a plain encoder and ResEncL decoder from scratch. Model D fine-tunes a pretrained SSL3D encoder with the same decoder architecture. The encoders and their learning rates differ.
 
@@ -8,12 +9,12 @@ Model A trains a plain encoder and ResEncL decoder from scratch. Model D fine-tu
 
 | Dataset | A | B | C | D |
 |---|---:|---:|---:|---:|
-| FETA | 0.8220 ± 0.0927 | 0.8040 ± 0.0991 | 0.8106 ± 0.0942 | 0.8299 ± 0.0809 |
-| BOBS | 0.8803 ± 0.0110 | 0.8602 ± 0.0145 | 0.8703 ± 0.0124 | 0.8840 ± 0.0115 |
+| FeTA | 0.8220 ± 0.0927 | 0.8040 ± 0.0991 | 0.8106 ± 0.0942 | 0.8299 ± 0.0809 |
+| BOBs | 0.8803 ± 0.0110 | 0.8602 ± 0.0145 | 0.8703 ± 0.0124 | 0.8840 ± 0.0115 |
 
 ## Label efficiency (test set)
 
-### FETA
+### FeTA
 
 | Labeled cases/sessions | A Dice | D Dice | D − A |
 |---:|---:|---:|---:|
@@ -24,7 +25,7 @@ Model A trains a plain encoder and ResEncL decoder from scratch. Model D fine-tu
 | 30 | 0.8212 | 0.8227 | +0.0015 |
 | 48 | 0.8220 | 0.8299 | +0.0079 |
 
-### BOBS
+### BOBs
 
 | Labeled cases/sessions | A Dice | D Dice | D − A |
 |---:|---:|---:|---:|
@@ -48,24 +49,22 @@ Model A trains a plain encoder and ResEncL decoder from scratch. Model D fine-tu
 
 - Expected experiments found: **28/28**.
 - Warnings: **0**.
-## Tests appariés sur les huit runs full-data
+## Paired tests on the eight full-data runs
 
-Les tests exacts bilatéraux avec correction de Holm détectent une différence
-pour D−C sur FeTA (p ajustée = 0,000183) et pour C−B et D−C sur BOBs
-(p ajustée = 0,00977 pour les deux). D−A reste incertain sur FeTA (0,153)
-et BOBs (0,0527), tout comme C−B sur FeTA (0,153). Les six estimations
-et leurs IC bootstrap individuels figurent dans
-[`paired_statistics.csv`](tables/paired_statistics.csv).
+The exact two-sided sign-flip tests with Holm correction detect a difference for
+D−C on FeTA (adjusted p = 0.000183) and for C−B and D−C on BOBs (adjusted
+p = 0.00977 for both). D−A remains uncertain on FeTA (0.153) and BOBs (0.0527),
+as does C−B on FeTA (0.153). The six estimates and their bootstrap intervals are
+in [`paired_statistics.csv`](tables/paired_statistics.csv).
 
-Les résultats conditionnent l'inférence sur les checkpoints d'un seul seed.
-Les répétitions BOBs sont regroupées par nourrisson lors des permutations et
-du bootstrap. Les p-values concernent la cohorte étudiée. La pertinence
-clinique et la variabilité entre entraînements restent à évaluer.
+The inference is conditional on the checkpoints of a single seed. Repeated BOBs
+sessions are grouped by infant in the permutations and the bootstrap. The
+p-values concern the studied cohort; clinical relevance and the variability
+between training runs remain to be assessed.
 
-Sur FeTA, le gain exploratoire D−A est de +0,0094 chez les dix sujets
-pathologiques et de +0,0053 chez les six sujets neurotypiques. Il est de
-+0,0145 pour MIAL et de +0,0012 pour IRTK. Ces contrastes descriptifs
-laissent ouverte la question d'un bénéfice différent selon le sous-groupe.
-Le gain moyen pour les ventricules est de +0,0057, contre +0,0117 pour la
-matière grise. Voir [sous-groupes](tables/subgroup_metrics.csv) et
-[comparaisons par structure](tables/per_class_comparison.csv).
+On FeTA, the exploratory D−A gain is +0.0094 in the ten pathological subjects
+and +0.0053 in the six neurotypical subjects. It is +0.0145 for MIAL and
++0.0012 for IRTK reconstructions. These descriptive contrasts leave open whether
+the benefit differs between subgroups. The mean gain is +0.0057 for the
+ventricles and +0.0117 for grey matter. See [subgroups](tables/subgroup_metrics.csv)
+and [per-structure comparisons](tables/per_class_comparison.csv).

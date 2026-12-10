@@ -40,6 +40,9 @@ venv/
 
 *.pt
 *.pth
+# Small archived models used by notebooks 08 and 09.
+!/results/layer_probes/*/probes.pt
+!/results/latent_geometry/score_models/*.pt
 
 # Local training and inference artifacts.
 /outputs/
