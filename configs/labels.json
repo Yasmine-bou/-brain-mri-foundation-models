@@ -9,5 +9,14 @@
     "deep_grey_matter": 6,
     "brainstem": 7
   },
-  "bobs9": {"0": 0, "2": 1, "3": 2, "5": 3, "6": 4, "7": 5, "8": 6, "9": 7}
+  "bobs9": {"0": 0, "2": 1, "3": 2, "5": 3, "6": 4, "7": 5, "8": 6, "9": 7},
+  "bobs9_names": {
+    "2": "cortical_grey_matter",
+    "3": "white_matter",
+    "5": "ventricles",
+    "6": "cerebellum",
+    "7": "deep_grey_matter",
+    "8": "brainstem",
+    "9": "hippocampus_and_amygdala"
+  }
 }

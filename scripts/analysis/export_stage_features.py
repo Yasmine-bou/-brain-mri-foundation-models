@@ -63,16 +63,25 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     p.add_argument("--checkpoint", default=DEFAULT_CHECKPOINT, help="SSL3D weights.")
     p.add_argument(
-        "--finetuned-checkpoint", type=Path, help="best.pt of model D (--encoder finetuned)."
+        "--finetuned-checkpoint",
+        type=Path,
+        help="best.pt of model D (--encoder finetuned).",
     )
     p.add_argument(
         "--encoder-seed", type=int, default=42, help="Random encoder seed (as in B)."
     )
     p.add_argument(
-        "--stages", type=int, nargs="+", default=[1, 2, 3], help="Encoder stages to export."
+        "--stages",
+        type=int,
+        nargs="+",
+        default=[1, 2, 3],
+        help="Encoder stages to export.",
     )
     p.add_argument(
-        "--points-per-class", type=int, default=300, help="Per volume and class, at most."
+        "--points-per-class",
+        type=int,
+        default=300,
+        help="Per volume and class, at most.",
     )
     p.add_argument(
         "--include-background", action="store_true", help="Also sample class 0."
@@ -80,7 +89,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--purity", type=float, default=0.9, help="Minimum block purity.")
     p.add_argument("--seed", type=int, default=0, help="Seed of the voxel sampling.")
     p.add_argument(
-        "--max-cases", type=int, default=None, help="Use only the first N (smoke tests)."
+        "--max-cases",
+        type=int,
+        default=None,
+        help="Use only the first N (smoke tests).",
     )
     p.add_argument("--out-dir", type=Path, default=ROOT / "outputs/stage_features")
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
@@ -96,14 +108,20 @@ def build_encoder(args: argparse.Namespace) -> torch.nn.Module:
         return make_frozen_encoder("pretrained", args.checkpoint)
     encoder = make_frozen_encoder("random", seed=args.encoder_seed)
     if args.encoder == "finetuned":
-        state = torch.load(args.finetuned_checkpoint, map_location="cpu", weights_only=False)
+        state = torch.load(
+            args.finetuned_checkpoint, map_location="cpu", weights_only=False
+        )
         if "encoder" not in state:
-            raise RuntimeError(f"No fine-tuned encoder weights in {args.finetuned_checkpoint}")
+            raise RuntimeError(
+                f"No fine-tuned encoder weights in {args.finetuned_checkpoint}"
+            )
         encoder.load_state_dict(state["encoder"], strict=True)
     return encoder.eval()
 
 
-def pad_to_multiple(image: torch.Tensor, multiple: int) -> tuple[torch.Tensor, tuple[int, ...]]:
+def pad_to_multiple(
+    image: torch.Tensor, multiple: int
+) -> tuple[torch.Tensor, tuple[int, ...]]:
     """Zero-pad a (1, D, H, W) volume, centred, to a multiple of ``multiple``.
 
     Returns the padded (1, 1, D', H', W') tensor and the offset of the volume in it.
@@ -112,7 +130,9 @@ def pad_to_multiple(image: torch.Tensor, multiple: int) -> tuple[torch.Tensor, t
     padded = [-(-s // multiple) * multiple for s in spatial]
     offset = tuple((p - s) // 2 for s, p in zip(spatial, padded))
     volume = torch.zeros((1, 1, *padded), dtype=torch.float32)
-    volume[(0, 0, *(slice(o, o + s) for o, s in zip(offset, spatial)))] = image[0].float()
+    volume[(0, 0, *(slice(o, o + s) for o, s in zip(offset, spatial)))] = image[
+        0
+    ].float()
     return volume, offset
 
 
@@ -144,15 +164,25 @@ def main(argv: list[str] | None = None) -> None:
     strides = [64 // f.shape[2] for f in test]
     divisor = max(strides)
     if max(args.stages) >= len(strides):
-        raise ValueError(f"The encoder has {len(strides)} stages (0..{len(strides) - 1})")
+        raise ValueError(
+            f"The encoder has {len(strides)} stages (0..{len(strides) - 1})"
+        )
 
     dataset = SSL3DDataset(
-        args.preprocessed_root, args.dataset, args.split, patch_size=None, sampling="center"
+        args.preprocessed_root,
+        args.dataset,
+        args.split,
+        patch_size=None,
+        sampling="center",
     )
-    count = len(dataset) if args.max_cases is None else min(args.max_cases, len(dataset))
+    count = (
+        len(dataset) if args.max_cases is None else min(args.max_cases, len(dataset))
+    )
     classes = list(range(0 if args.include_background else 1, NUM_CLASSES))
-    collected = {s: {"features": [], "labels": [], "case_id": [], "coords": [], "purity": []}
-                 for s in args.stages}
+    collected = {
+        s: {"features": [], "labels": [], "case_id": [], "coords": [], "purity": []}
+        for s in args.stages
+    }
 
     for index in range(count):
         sample = dataset[index]
@@ -163,20 +193,30 @@ def main(argv: list[str] | None = None) -> None:
             features = encoder(volume.to(device))
 
         for stage in args.stages:
-            label, purity = block_labels(target, offset, tuple(volume.shape[2:]), strides[stage])
+            label, purity = block_labels(
+                target, offset, tuple(volume.shape[2:]), strides[stage]
+            )
             stage_features = features[stage][0].float().cpu()  # (C, d, h, w)
             # Seeded per volume and stage only: identical positions for every encoder.
             rng = np.random.default_rng([args.seed, index, stage])
             for cls in classes:
-                candidates = torch.nonzero((label == cls) & (purity >= args.purity)).numpy()
+                candidates = torch.nonzero(
+                    (label == cls) & (purity >= args.purity)
+                ).numpy()
                 if len(candidates) == 0:
                     continue
-                chosen = candidates[rng.choice(len(candidates),
-                                               min(args.points_per_class, len(candidates)),
-                                               replace=False)]
+                chosen = candidates[
+                    rng.choice(
+                        len(candidates),
+                        min(args.points_per_class, len(candidates)),
+                        replace=False,
+                    )
+                ]
                 z, y, x = chosen.T
                 bucket = collected[stage]
-                bucket["features"].append(stage_features[:, z, y, x].T.numpy().astype(np.float16))
+                bucket["features"].append(
+                    stage_features[:, z, y, x].T.numpy().astype(np.float16)
+                )
                 bucket["labels"].append(np.full(len(chosen), cls, dtype=np.int8))
                 bucket["case_id"].append(np.full(len(chosen), case_id))
                 bucket["coords"].append(chosen.astype(np.int16))
@@ -185,21 +225,29 @@ def main(argv: list[str] | None = None) -> None:
 
     for stage, bucket in collected.items():
         if not bucket["labels"]:
-            print(f"stage {stage}: no block reaches purity {args.purity}, nothing saved "
-                  f"(try a shallower stage or a lower --purity)")
+            print(
+                f"stage {stage}: no block reaches purity {args.purity}, nothing saved "
+                f"(try a shallower stage or a lower --purity)"
+            )
             continue
         path = args.out_dir / f"{args.dataset}_{args.encoder}_stage{stage}.npz"
         np.savez_compressed(
             path,
             **{key: np.concatenate(values) for key, values in bucket.items()},
-            encoder=args.encoder, dataset=args.dataset, split=args.split,
-            stage=stage, stride=strides[stage], seed=args.seed,
+            encoder=args.encoder,
+            dataset=args.dataset,
+            split=args.split,
+            stage=stage,
+            stride=strides[stage],
+            seed=args.seed,
             purity_threshold=args.purity,
         )
         values, counts = np.unique(np.concatenate(bucket["labels"]), return_counts=True)
-        print(f"stage {stage} (stride {strides[stage]}): {counts.sum()} points, "
-              f"{bucket['features'][0].shape[1]} features, points per class "
-              f"{dict(zip(values.tolist(), counts.tolist()))} -> {path}")
+        print(
+            f"stage {stage} (stride {strides[stage]}): {counts.sum()} points, "
+            f"{bucket['features'][0].shape[1]} features, points per class "
+            f"{dict(zip(values.tolist(), counts.tolist()))} -> {path}"
+        )
 
 
 if __name__ == "__main__":

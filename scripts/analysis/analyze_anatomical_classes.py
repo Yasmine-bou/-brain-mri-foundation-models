@@ -7,7 +7,7 @@ from generate_final_results import FULL_SIZES, MODELS, load_json, number, save_c
 
 
 def class_names(dataset):
-    """Resolve FeTA tissue names and the verified numeric BOBs9 source codes."""
+    """Resolve tissue names (BOBs9 follows the dHCP DrawEM9 convention)."""
     labels = load_json(Path(__file__).resolve().parents[2] / "configs/labels.json")
     if dataset == "feta":
         return {
@@ -16,7 +16,7 @@ def class_names(dataset):
             if value
         }
     return {
-        value: f"BOBs9 code {source}"
+        value: labels["bobs9_names"][source].replace("_", " ")
         for source, value in labels["bobs9"].items()
         if value
     }

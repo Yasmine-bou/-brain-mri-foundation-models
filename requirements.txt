@@ -9,9 +9,9 @@ pandas==2.2.3
 scikit-learn==1.6.1
 scipy==1.15.3
 
-# Analysis notebooks 08-10 (styled tables, dataset class, score models).
+# Analysis notebooks 07-09 (styled tables, dataset class, score models).
 jinja2==3.1.6
-torch
+torch==2.15.0
 
 # Optional interactive notebook and local development tools.
 jupyterlab

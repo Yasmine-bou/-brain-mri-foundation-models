@@ -36,11 +36,15 @@ class LayerProbes(nn.Module):
             channels and the downsampling factor of each stage.
     """
 
-    def __init__(self, encoder: nn.Module, num_classes: int, input_size: int = 64) -> None:
+    def __init__(
+        self, encoder: nn.Module, num_classes: int, input_size: int = 64
+    ) -> None:
         super().__init__()
         self.encoder = encoder.eval().requires_grad_(False)
         with torch.no_grad():
-            features = self.encoder(torch.zeros(1, 1, input_size, input_size, input_size))
+            features = self.encoder(
+                torch.zeros(1, 1, input_size, input_size, input_size)
+            )
         self.channels = [f.shape[1] for f in features]
         self.strides = [input_size // f.shape[2] for f in features]
         self.num_classes = num_classes
@@ -66,7 +70,9 @@ class LayerProbes(nn.Module):
         with torch.no_grad():
             features = self.encoder(x)
         return [
-            F.interpolate(probe(f), size=x.shape[2:], mode="trilinear", align_corners=False)
+            F.interpolate(
+                probe(f), size=x.shape[2:], mode="trilinear", align_corners=False
+            )
             for probe, f in zip(self.probes, features)
         ]
 
@@ -79,7 +85,9 @@ class LayerProbes(nn.Module):
         return torch.cat(self.stage_logits(x), dim=1)
 
 
-def resolution_ceiling(target: torch.Tensor, stride: int, num_classes: int) -> torch.Tensor:
+def resolution_ceiling(
+    target: torch.Tensor, stride: int, num_classes: int
+) -> torch.Tensor:
     """Best label map a probe could produce at a stage's resolution.
 
     The one-hot ground truth is averaged over ``stride``-sized blocks (the
@@ -95,5 +103,7 @@ def resolution_ceiling(target: torch.Tensor, stride: int, num_classes: int) -> t
         return target
     onehot = F.one_hot(target.long(), num_classes).permute(3, 0, 1, 2)[None].float()
     coarse = F.avg_pool3d(onehot, stride, stride, ceil_mode=True)
-    fine = F.interpolate(coarse, size=target.shape, mode="trilinear", align_corners=False)
+    fine = F.interpolate(
+        coarse, size=target.shape, mode="trilinear", align_corners=False
+    )
     return fine[0].argmax(0)

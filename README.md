@@ -11,6 +11,8 @@ We evaluate whether self-supervised 3D MRI features improve fetal and infant bra
 | C | Pretrained SSL3D ResEncL encoder | ResEncL decoder |
 | D | Pretrained SSL3D ResEncL encoder | Encoder and ResEncL decoder |
 
+A is the baseline trained from scratch. B and C share the architecture and differ only in the encoder initialization, which isolates the effect of the pretrained features. D adds full fine-tuning.
+
 Model definitions live in [src/models](src/models). [Model A](src/models/plain_encoder_resencl_decoder.py)
 uses encoder stages from [the Classic U-Net](src/models/classic_unet.py).
 [Models B and C](src/models/frozen_resencl.py) share the architecture and differ in
@@ -28,21 +30,85 @@ Mean full-data test Dice and standard deviation across held-out scans.
 
 C improves on B by 0.0066 on FeTA and 0.0101 on BOBs. D leads A at every tested label budget. At five labeled scans the gaps are 0.0174 and 0.0095, respectively. These are seed-0 comparisons. The A/D contrast includes differences in encoder architecture, initialization and learning rates.
 
+Two further analyses look inside the encoders: linear probes on each encoder stage ([notebook 08](notebooks/08_layer_probes.ipynb)) and the geometry of the stage features ([notebook 09](notebooks/09_latent_geometry.ipynb)).
+
 - [Final results summary](results/shared_decoder/RESULTS_SUMMARY.md), [tables](results/shared_decoder/tables) and [figures](results/shared_decoder/figures)
-- [Final results notebook](notebooks/07_shared_decoder_results.ipynb)
+- [Model comparison notebook](notebooks/07_models_ABCD_story.ipynb)
 - [Reproduction guide](REPRODUCIBILITY_GUIDE.md), [dataset access and layout](data/README.md) and [label-efficiency protocol](LABEL_EFFICIENCY.md)
+
+## Repository layout
+
+| Folder | Content |
+|---|---|
+| [configs](configs) | Label definitions of FeTA and BOBs ([labels.json](configs/labels.json)) |
+| [data](data) | Fixed train/validation/test [splits](data/splits); the MRI data are not included (see [data/README.md](data/README.md)) |
+| [notebooks](notebooks) | See [Notebooks](#notebooks) below |
+| [scripts/preprocessing](scripts/preprocessing), [scripts/validation](scripts/validation), [scripts/run_pipeline.py](scripts/run_pipeline.py) | Conversion to nnU-Net format, splits, preprocessing with the SSL3D plans, checks |
+| [scripts/experiments](scripts/experiments) | Label-efficiency subsets |
+| [scripts/training](scripts/training) | Training and evaluation of A, B, C, D and of the layer probes; Slurm wrappers |
+| [scripts/analysis](scripts/analysis) | Tables, figures, statistics, prediction export, feature export |
+| [scripts/tests](scripts/tests) | Unit and integration checks |
+| [src](src) | Library code: datasets, models, losses, augmentation, inference, metrics, statistics |
+| [results](results) | Archived run configurations, per-case scores, final tables and figures |
+
+## Notebooks
+
+| Notebook | Role | Needs |
+|---|---|---|
+| 01–02 | Exploration of FeTA and BOBs (images, labels, metadata) | the data in `data/` |
+| 03–04 | Train / validation / test splits | the data in `data/` |
+| 05–06 | Preprocessing with the SSL3D plans, and its checks | the data, Docker |
+| [07](notebooks/07_models_ABCD_story.ipynb) | **The full analysis** of the results: A/B/C/D with four metrics, paired statistics, label efficiency, best and worst brains, subgroups, segmentations, training cost | nothing for sections 1–4 and 7; the data and the predictions for sections 5–6 |
+| [08](notebooks/08_layer_probes.ipynb) | **Inside the encoder:** a linear probe on each stage, random vs SSL3D | nothing |
+| [09](notebooks/09_latent_geometry.ipynb) | **Inside the encoder:** PCA and score-based local dimension of the stage features | nothing |
+
+"Nothing" means: only the repository and `requirements.txt`. All statistics use the same convention: participant-level bootstrap intervals and exact sign-flip tests, Holm-corrected across both datasets.
+
+## Installation
+
+Two environments are used:
+
+- **Analysis (laptop, CPU):** Python 3.11 and [requirements.txt](requirements.txt), which pins every version.
+  These are enough to rebuild all tables and figures from the archived scores and to run notebooks 08 and 09, and notebook 07 except its two sections that need the MRI data (all tested from a fresh clone).
+
+      python -m pip install -r requirements.txt
+
+- **Preprocessing, training and evaluation (GPU):** the Docker image `petermcgor/nnunetv2:1.1.0-nnssl`, which contains nnU-Net v2, nnssl, PyTorch and CUDA.
+  On a Slurm cluster we ran it as an Apptainer container (`ssl3d_nnunet.sif`); see section 3 of the [guide](REPRODUCIBILITY_GUIDE.md).
 
 ## Recreate the quantitative results
 
-Use Python 3.11 from the repository root. The archived run configurations and per-case scores are sufficient for these commands.
+From the repository root, without any MRI data or GPU:
 
-    python -m pip install -r requirements.txt
     python scripts/analysis/generate_final_results.py
     python scripts/analysis/generate_supplementary_results.py
+    python scripts/analysis/analyze_computational_cost.py
+    python -m unittest scripts.tests.test_label_subsets
 
-Both commands write to results/shared_decoder. The historical Classic U-Net baseline is documented under [results/old_A](results/old_A). The guide covers the analyses that require local data and how to run training and evaluation.
+These commands write to results/shared_decoder and reproduce the committed tables exactly; we tested them from a fresh clone with Python 3.11. The historical Classic U-Net baseline is documented under [results/old_A](results/old_A). The [guide](REPRODUCIBILITY_GUIDE.md) covers everything that needs the data: preprocessing, training, evaluation, qualitative figures and notebooks 07–09.
 
-The manuscript is prepared in Overleaf. The figures in results/shared_decoder/figures are available as PDF and PNG for inclusion there.
+## Data splits and model selection
+
+- **Fixed splits, by participant.** FeTA: 48 / 16 / 16 volumes for training / validation / test. BOBs: 42 / 15 / 14 sessions, with all sessions of an infant in the same split. The splits are committed in [data/splits](data/splits) and can be regenerated with `scripts.preprocessing.create_splits`.
+- **Model selection on validation.** Every run is validated every 10 epochs, and the checkpoint with the best validation Dice (`best.pt`) is evaluated once on the test set.
+- **No k-fold cross-validation.** One training run takes 1.5 to 4.9 GPU-hours, and the study has 28 runs. Instead, the uncertainty of every comparison is estimated on the test set with participant-level bootstrap intervals and exact sign-flip permutation tests, with Holm correction. All runs use seed 0.
+- **Hyperparameters.** Every run stores its full configuration in `results/raw/**/config.json`; the shared settings are in [LABEL_EFFICIENCY.md](LABEL_EFFICIENCY.md).
+
+## Trained models
+
+The 28 trained checkpoints (A, B, C, D on all training scans, and A and D at 5, 10, 15, 20 and 30 scans, for both datasets) are available from the team on request. Place them as `<folder>/<dataset>/<run>/best.pt` with their `config.json`, where `<run>` is `A_full`, `D_5`, and so on; section 8 of the guide uses this layout. The pretrained SSL3D encoder is not redistributed here; it is published by its authors (see below).
+
+## External code, models and data
+
+- **SSL3D encoder:** the ResEnc-L checkpoint of team Pep3Crew in the [SSL3D challenge checkpoint collection](https://huggingface.co/MIC-DKFZ/SSL3D-checkpoints) (CC BY 4.0): Gordaliza et al., *From 100,000+ images to winning the first brain MRI foundation model challenges: Sharing lessons and models*, 2026, [arXiv:2601.13166](https://arxiv.org/abs/2601.13166). Pretrained on OpenMind: Wald et al., *An OpenMind for 3D medical vision self-supervised learning*, ICCV 2025, [arXiv:2412.17041](https://arxiv.org/abs/2412.17041).
+- **nnU-Net v2** (planning, preprocessing, ResEnc architecture, augmentation through batchgenerators): Isensee et al., *nnU-Net*, Nature Methods 2021, [doi:10.1038/s41592-020-01008-z](https://doi.org/10.1038/s41592-020-01008-z); Isensee et al., *nnU-Net Revisited*, MICCAI 2024, [arXiv:2404.09556](https://arxiv.org/abs/2404.09556). [nnssl](https://github.com/MIC-DKFZ/nnssl) for the adaptation of the pretrained plans ([scripts/docker_fixes/like_nnssl.py](scripts/docker_fixes/like_nnssl.py) is a modified copy).
+- **Datasets:** FeTA 2.4 (Payette et al., Scientific Data 2021, [doi:10.1038/s41597-021-00946-3](https://doi.org/10.1038/s41597-021-00946-3)) and Baby Open Brains ([doi:10.1038/s41597-025-05404-y](https://doi.org/10.1038/s41597-025-05404-y)); access in [data/README.md](data/README.md).
+- **Score-based geometry** (notebook 09): variance-exploding score SDE of Song et al., ICLR 2021, [arXiv:2011.13456](https://arxiv.org/abs/2011.13456), in [src/analysis/score_geometry.py](src/analysis/score_geometry.py).
+- **Python libraries:** PyTorch, NumPy, SciPy, pandas, scikit-learn, Matplotlib, nibabel, Blosc2 and huggingface_hub (versions in [requirements.txt](requirements.txt)).
+
+## Data protection
+
+The repository contains no MRI, segmentation or prediction from FeTA or BOBs. It contains only scores, run settings, small trained probes and score models, and encoder feature vectors of a few thousand sampled validation voxels per dataset (`results/latent_geometry/features`), which are not images. `data/` and `outputs/` are ignored by git, and all notebooks are committed without outputs. Keep the data, predictions and checkpoints on authorised storage.
 
 ## Team
 

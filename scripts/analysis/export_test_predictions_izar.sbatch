@@ -1,6 +1,6 @@
 #!/bin/bash
 # Slurm batch job: test-set predictions of saved runs, for the figures of
-# notebooks/08_models_ABCD_story.ipynb. One GPU; roughly 5-15 minutes per run and dataset.
+# notebooks/07_models_ABCD_story.ipynb. One GPU; roughly 5-15 minutes per run and dataset.
 #
 # CKPT_ROOT is a folder holding the saved runs, laid out as
 #     <CKPT_ROOT>/<dataset>/<run>/{best.pt,config.json}

@@ -16,9 +16,16 @@ import argparse
 import csv
 import json
 import math
+import sys
 from collections import defaultdict
 from pathlib import Path
 from statistics import mean, stdev
+
+# The analysis scripts are run as files (python scripts/analysis/<name>.py) and all import this
+# module first: make the repository root importable so that their `from src...` imports work.
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 SIZES = (5, 10, 15, 20, 30)
 FULL_SIZES = {"feta": 48, "bobs": 42}
@@ -77,7 +84,9 @@ def load_csv(path):
 def save_csv(path, records, fields):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
+        writer = csv.DictWriter(
+            fh, fieldnames=fields, extrasaction="ignore", lineterminator="\n"
+        )
         writer.writeheader()
         writer.writerows(records)
     print(f"  CSV: {path}")

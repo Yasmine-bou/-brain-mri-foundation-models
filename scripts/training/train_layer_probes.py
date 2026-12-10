@@ -94,7 +94,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--val-every", type=int, default=10, help="Validate every N epochs.")
     p.add_argument("--val-overlap", type=float, default=0.5)
     p.add_argument(
-        "--val-cases", type=int, default=None, help="Use only the first N (smoke tests)."
+        "--val-cases",
+        type=int,
+        default=None,
+        help="Use only the first N (smoke tests).",
     )
     p.add_argument("--output-dir", type=Path, default=ROOT / "outputs/layer_probes")
     p.add_argument("--run-name", type=str, required=True)
@@ -106,7 +109,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 @torch.no_grad()
-def evaluate_stages(model: LayerProbes, val_set, args, with_ceiling: bool = False) -> list[dict]:
+def evaluate_stages(
+    model: LayerProbes, val_set, args, with_ceiling: bool = False
+) -> list[dict]:
     """Validation Dice of every stage, one row per (volume, stage).
 
     All stages are predicted in one sliding-window pass (their logits are
@@ -116,21 +121,36 @@ def evaluate_stages(model: LayerProbes, val_set, args, with_ceiling: bool = Fals
     model.eval()
     patch = (args.patch_size,) * 3
     k = model.num_classes
-    count = len(val_set) if args.val_cases is None else min(args.val_cases, len(val_set))
+    count = (
+        len(val_set) if args.val_cases is None else min(args.val_cases, len(val_set))
+    )
     rows = []
     for i in range(count):
         sample = val_set[i]
         logits = predict_logits(
-            model, sample["image"], patch, model.num_stages * k,
-            args.val_overlap, args.device, not args.no_amp,
+            model,
+            sample["image"],
+            patch,
+            model.num_stages * k,
+            args.val_overlap,
+            args.device,
+            not args.no_amp,
         )
         target = sample["mask"].numpy()
         truth = torch.as_tensor(np.where(target == -1, 0, target))
-        for stage, stage_logits in enumerate(torch.chunk(logits, model.num_stages, dim=0)):
+        for stage, stage_logits in enumerate(
+            torch.chunk(logits, model.num_stages, dim=0)
+        ):
             prediction = stage_logits.argmax(0).numpy()
-            metrics = evaluate_prediction(prediction, target, FOREGROUND_LABELS, compute_hd95=False)
-            row = {"case_id": sample["case_id"], "stage": stage,
-                   "stride": model.strides[stage], **metrics}
+            metrics = evaluate_prediction(
+                prediction, target, FOREGROUND_LABELS, compute_hd95=False
+            )
+            row = {
+                "case_id": sample["case_id"],
+                "stage": stage,
+                "stride": model.strides[stage],
+                **metrics,
+            }
             if with_ceiling:
                 ceiling = resolution_ceiling(truth, model.strides[stage], k).numpy()
                 row["ceiling_mean_dice"] = evaluate_prediction(
@@ -144,7 +164,9 @@ def evaluate_stages(model: LayerProbes, val_set, args, with_ceiling: bool = Fals
 def stage_means(rows: list[dict], column: str = "mean_dice") -> list[float]:
     """Mean of ``column`` over volumes, for each stage."""
     stages = sorted({r["stage"] for r in rows})
-    return [float(np.mean([r[column] for r in rows if r["stage"] == s])) for s in stages]
+    return [
+        float(np.mean([r[column] for r in rows if r["stage"] == s])) for s in stages
+    ]
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -157,8 +179,11 @@ def main(argv: list[str] | None = None) -> None:
 
     # ------------------------------------------------------------- data (as for B/C)
     train_set = SSL3DDataset(
-        args.preprocessed_root, args.dataset, "train",
-        patch_size=args.patch_size, sampling="foreground",
+        args.preprocessed_root,
+        args.dataset,
+        "train",
+        patch_size=args.patch_size,
+        sampling="foreground",
         foreground_probability=args.foreground_prob,
     )
     case_ids = [p.name.removesuffix(".b2nd") for p in train_set.images]
@@ -170,14 +195,19 @@ def main(argv: list[str] | None = None) -> None:
     )
     train_set = NnUNetAugmentedDataset(train_set, transforms)
     sampler = RandomSampler(
-        train_set, replacement=True,
+        train_set,
+        replacement=True,
         num_samples=args.iterations_per_epoch * args.batch_size,
         generator=torch.Generator().manual_seed(args.seed),
     )
     loader = DataLoader(
-        train_set, batch_size=args.batch_size, sampler=sampler,
-        num_workers=args.num_workers, pin_memory=device.type == "cuda",
-        drop_last=True, persistent_workers=args.num_workers > 0,
+        train_set,
+        batch_size=args.batch_size,
+        sampler=sampler,
+        num_workers=args.num_workers,
+        pin_memory=device.type == "cuda",
+        drop_last=True,
+        persistent_workers=args.num_workers > 0,
         worker_init_fn=seed_worker,
     )
     val_set = SSL3DDataset(
@@ -206,15 +236,18 @@ def main(argv: list[str] | None = None) -> None:
         "probe_parameters": sum(p.numel() for p in params),
     }
     (run_dir / "config.json").write_text(json.dumps(config, indent=2))
-    print(f"{len(case_ids)} training volumes, {len(val_set)} validation volumes; "
-          f"{args.encoder} encoder, {model.num_stages} stages "
-          f"(channels {model.channels}, downsampling {model.strides})")
+    print(
+        f"{len(case_ids)} training volumes, {len(val_set)} validation volumes; "
+        f"{args.encoder} encoder, {model.num_stages} stages "
+        f"(channels {model.channels}, downsampling {model.strides})"
+    )
 
     stage_names = [f"stage{s}" for s in range(model.num_stages)]
     with (run_dir / "metrics.csv").open("w", newline="") as f:
         csv.writer(f).writerow(
             ["epoch", "lr", "epoch_seconds"]
-            + [f"loss_{s}" for s in stage_names] + [f"val_dice_{s}" for s in stage_names]
+            + [f"loss_{s}" for s in stage_names]
+            + [f"val_dice_{s}" for s in stage_names]
         )
 
     # ------------------------------------------------------------- training
@@ -223,14 +256,18 @@ def main(argv: list[str] | None = None) -> None:
         start = time.time()
         losses = []
         for step, batch in enumerate(loader):
-            lr = poly_lr(args.lr, epoch * args.iterations_per_epoch + step, total_iterations)
+            lr = poly_lr(
+                args.lr, epoch * args.iterations_per_epoch + step, total_iterations
+            )
             for group in optimizer.param_groups:
                 group["lr"] = lr
             image = batch["image"].to(device, non_blocking=True)
             mask = batch["mask"].to(device, non_blocking=True).clamp(min=0)
 
             optimizer.zero_grad(set_to_none=True)
-            with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=amp):
+            with torch.autocast(
+                device_type=device.type, dtype=torch.float16, enabled=amp
+            ):
                 logits = model.stage_logits(image)
             # The encoder is frozen, so each probe only gets the gradient of its own loss.
             stage_losses = [loss_fn(stage, mask) for stage in logits]
@@ -249,14 +286,18 @@ def main(argv: list[str] | None = None) -> None:
             csv.writer(f).writerow(
                 [epoch, lr, round(seconds, 1)] + list(np.mean(losses, axis=0)) + val
             )
-        print(f"epoch {epoch}: loss per stage {np.round(np.mean(losses, axis=0), 3).tolist()}"
-              + ("" if np.isnan(val[0]) else f", val Dice {np.round(val, 3).tolist()}"),
-              flush=True)
+        print(
+            f"epoch {epoch}: loss per stage {np.round(np.mean(losses, axis=0), 3).tolist()}"
+            + ("" if np.isnan(val[0]) else f", val Dice {np.round(val, 3).tolist()}"),
+            flush=True,
+        )
 
     # ------------------------------------------------------------- final evaluation
     # The probes are linear and do not overfit much: the last epoch is kept
     # (no selection on validation, so the comparison between stages stays fair).
-    torch.save({"probes": model.probes.state_dict(), "config": config}, run_dir / "probes.pt")
+    torch.save(
+        {"probes": model.probes.state_dict(), "config": config}, run_dir / "probes.pt"
+    )
     rows = evaluate_stages(model, val_set, args, with_ceiling=True)
     with (run_dir / "stage_cases.csv").open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
@@ -264,23 +305,35 @@ def main(argv: list[str] | None = None) -> None:
         writer.writerows(rows)
 
     dice, ceiling = stage_means(rows), stage_means(rows, "ceiling_mean_dice")
-    summary = {"encoder": args.encoder, "dataset": args.dataset,
-               "num_cases": len({r["case_id"] for r in rows}), "stages": []}
+    summary = {
+        "encoder": args.encoder,
+        "dataset": args.dataset,
+        "num_cases": len({r["case_id"] for r in rows}),
+        "stages": [],
+    }
     for s in range(model.num_stages):
         stage_rows = [r for r in rows if r["stage"] == s]
-        summary["stages"].append({
-            "stage": s, "channels": model.channels[s], "stride": model.strides[s],
-            "mean_dice": dice[s],
-            "std_dice": float(np.std([r["mean_dice"] for r in stage_rows])),
-            "ceiling_mean_dice": ceiling[s],
-            **{f"dice_{k}": float(np.nanmean([r[f"dice_{k}"] for r in stage_rows]))
-               for k in FOREGROUND_LABELS},
-        })
+        summary["stages"].append(
+            {
+                "stage": s,
+                "channels": model.channels[s],
+                "stride": model.strides[s],
+                "mean_dice": dice[s],
+                "std_dice": float(np.std([r["mean_dice"] for r in stage_rows])),
+                "ceiling_mean_dice": ceiling[s],
+                **{
+                    f"dice_{k}": float(np.nanmean([r[f"dice_{k}"] for r in stage_rows]))
+                    for k in FOREGROUND_LABELS
+                },
+            }
+        )
     (run_dir / "stage_summary.json").write_text(json.dumps(summary, indent=2))
     print("\nstage  stride  probe Dice  resolution ceiling")
     for stage in summary["stages"]:
-        print(f"{stage['stage']:5}  {stage['stride']:6}  {stage['mean_dice']:10.4f}  "
-              f"{stage['ceiling_mean_dice']:18.4f}")
+        print(
+            f"{stage['stage']:5}  {stage['stride']:6}  {stage['mean_dice']:10.4f}  "
+            f"{stage['ceiling_mean_dice']:18.4f}"
+        )
 
 
 if __name__ == "__main__":

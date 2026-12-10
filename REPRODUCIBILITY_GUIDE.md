@@ -135,7 +135,7 @@ The renderer checks all seven per-class Dice values against the archived scores 
 
 ## 5. Exploratory notebooks
 
-The data inspection, splitting and preprocessing notebooks require the corresponding local datasets. The [final results notebook](notebooks/07_shared_decoder_results.ipynb) reads the archived tables and figures. It runs without MRI data, checkpoints or local training outputs.
+The data inspection, splitting and preprocessing notebooks require the corresponding local datasets. Notebooks 07–09 are described in section 8.
 
 ## 6. Run the checks
 
@@ -154,73 +154,61 @@ initializer path inside that environment.
 
     python -m scripts.tests.test_frozen_encoder --checkpoint "$SSL3D_CHECKPOINT"
     python -m scripts.tests.test_ssl3d_integration --checkpoint "$SSL3D_CHECKPOINT"
-## Analyses finales avec le décodeur partagé
 
-Depuis la racine du dépôt, ajoute le dépôt au chemin Python avec
-`export PYTHONPATH="$PWD"` (Bash) ou `$env:PYTHONPATH = (Get-Location).Path`
-(PowerShell). Utilise un environnement avec NumPy, SciPy, Matplotlib et Blosc2.
+## 7. Final analyses with the shared decoder
 
-```bash
-python scripts/analysis/generate_final_results.py
-python scripts/analysis/generate_supplementary_results.py --with-local-data
-python scripts/analysis/analyze_computational_cost.py
-```
+Run from the repository root with the dependencies of [requirements.txt](requirements.txt).
+The scripts make the repository importable themselves.
 
-- Les analyses sélectionnent A dans `results/raw/new_model_A` et B/C/D dans
-  `results/raw/full_data`. Les six tests appariés utilisent toutes les
-  permutations de signes par participant, avec un signe commun à toutes les
-  sessions BOBs d'un même nourrisson. Les participants doivent être
-  indépendants et les différences doivent être conjointement symétriques par
-  participant sous l'hypothèse nulle. Ces hypothèses reposent sur le plan
-  d'étude et ne sont pas vérifiables à partir des seuls CSV. Le bootstrap
-  percentile utilise 20 000 tirages de participants et conserve toutes leurs
-  sessions pour estimer la moyenne pondérée par session. Les IC à 95 % sont
-  individuels. Holm corrige les six p-values. L'inférence concerne les
-  checkpoints obtenus avec le seed disponible. Un résultat non significatif
-  laisse la différence incertaine, et la pertinence clinique s'évalue séparément.
-- Les évaluateurs A/B/C/D écrivent Dice, HD95, VS et ASSD dans leurs fichiers
-  test habituels. Le script principal lit ces fichiers et construit les
-  tableaux et figures. Le Dice global est la moyenne des Dice par cas,
-  utilisée aussi pour les tests statistiques. Pour HD95, VS et ASSD, le
-  tableau global moyenne d'abord les cas finis par classe, puis les classes
-  de poids égal. VS vaut
-  `1 - abs(Vpred - Vref) / (Vpred + Vref)`. Une classe absente des deux
-  masques donne NaN. Une absence d'un seul côté donne VS = 0 et une distance
-  infinie. L'ASSD moyenne les distances des voxels de frontière dans les deux
-  directions, pondérées par le nombre de voxels de frontière. L'espacement
-  provient du plan SSL3D après rééchantillonnage. Les voxels `-1` de la
-  référence sont traités comme fond, comme lors de l'évaluation archivée.
-  Les évaluations archivées sans VS ni ASSD apparaissent avec des cellules
-  vides pour ces métriques. Pour B et C sur BOBs, VS et ASSD ont été intégrés
-  aux fichiers test existants à partir des masques archivés après vérification
-  de la forme, des labels et du Dice par classe.
-- Les classements regroupent les sessions BOBs par nourrisson et ne listent
-  que les gains strictement positifs ou les pertes strictement négatives
-  dans leurs catégories respectives. Les sous-groupes comparent D−A et sont
-  exploratoires. Les différences individuelles selon l'âge sont dans
-  `age_differences.csv`. Pour ajouter la qualité d'image, faire relire les
-  volumes sans montrer les scores ni les prédictions. Examiner les trois
-  plans avec le même réglage de contraste et noter le flou, le bruit et
-  les artefacts. Employer `good` si les frontières restent lisibles,
-  `limited` si certaines frontières sont difficiles à suivre, et `poor`
-  si une région entière présente des frontières difficiles à discerner.
-  Conserver le lecteur et le motif du classement dans les colonnes du CSV
-  `dataset,case_id,quality,reader,reason`, puis passer `--quality-csv`.
-  Documenter les notes manquantes et les désaccords dans le rapport.
-  La commande `python scripts/analysis/visualize_segmentations.py --quality-review`
-  crée les planches locales à relire, avec trois coupes centrales par cas et
-  un affichage entre les percentiles 1 et 99 des intensités non nulles.
-- Le coût d'entraînement additionne les durées d'époque archivées, validation
-  périodique comprise. L'option `--hardware-csv` accepte
-  `dataset,model,gpu,gpu_count,source` avec une référence au log ou à Slurm.
-  Les GPU-heures portent sur les époques enregistrées. Comparer les temps
-  entre modèles uniquement sur le même GPU et avec des conditions équivalentes.
+    python scripts/analysis/generate_final_results.py
+    python scripts/analysis/generate_supplementary_results.py --with-local-data
+    python scripts/analysis/analyze_computational_cost.py
 
-### Exporter les masques manquants et mesurer l'inférence
+- **Runs.** A comes from `results/raw/new_model_A`, B/C/D from `results/raw/full_data`.
+- **Paired tests.** The six paired comparisons use every sign permutation over
+  participants, with one common sign for all BOBs sessions of the same infant.
+  This assumes independent participants and differences that are symmetric
+  under the null hypothesis; both follow from the study design and cannot be
+  checked from the CSV files alone. The percentile bootstrap draws participants
+  20,000 times and keeps all their sessions, to estimate the session-weighted
+  mean. The 95 % intervals are per comparison; Holm corrects the six p-values.
+  The inference is about the checkpoints of the available seed. A non-significant
+  result leaves the difference uncertain; clinical relevance is a separate question.
+- **Metrics.** The A/B/C/D evaluators write Dice, HD95, VS and ASSD to their usual
+  test files, which the main script reads to build the tables and figures. The
+  overall Dice is the mean of the per-case Dice, also used by the tests. For HD95,
+  VS and ASSD, the overall value first averages the finite cases per class, then
+  the classes with equal weight. VS = `1 - |Vpred - Vref| / (Vpred + Vref)`. A
+  class absent from both masks gives NaN; absent from one side only, VS = 0 and an
+  infinite distance. ASSD averages the boundary-voxel distances in both
+  directions, weighted by the number of boundary voxels. The spacing comes from
+  the SSL3D plans after resampling (1 mm). Reference voxels labelled `-1` count as
+  background, as in the archived evaluation. Archived evaluations without VS or
+  ASSD leave those cells empty. For B and C on BOBs, VS and ASSD were added to the
+  existing test files from the archived masks, after checking shape, labels and
+  per-class Dice.
+- **Rankings and subgroups.** Rankings group the BOBs sessions by infant and list
+  only strictly positive gains or strictly negative losses. The subgroups compare
+  D−A and are exploratory; individual differences by age are in
+  `age_differences.csv`. To add image quality, have the volumes reviewed without
+  showing scores or predictions: inspect the three planes with the same contrast
+  setting and note blur, noise and artefacts. Use `good` if the boundaries stay
+  readable, `limited` if some are hard to follow, `poor` if a whole region has
+  boundaries that are hard to see. Record the reader and the reason in a CSV with
+  columns `dataset,case_id,quality,reader,reason` and pass it with
+  `--quality-csv`; report missing ratings and disagreements.
+  `python scripts/analysis/visualize_segmentations.py --quality-review` creates the
+  local sheets to review (three central slices per case, intensities shown between
+  the 1st and 99th percentiles of the non-zero voxels).
+- **Training cost** adds up the archived epoch durations, periodic validation
+  included. `--hardware-csv` accepts `dataset,model,gpu,gpu_count,source` with a
+  reference to the log or Slurm job. GPU-hours cover the recorded epochs. Compare
+  times between models only on the same GPU and under equivalent conditions.
 
-Dans l'environnement du cluster, utiliser les checkpoints full-data
-originaux et des dossiers de sortie neufs. Les commandes suivantes
-supposent que les chemins de checkpoints et de données sont définis.
+### Export missing masks and time the inference
+
+In the cluster environment, use the original full-data checkpoints and new output
+folders. The commands assume the checkpoint and data paths are set.
 
 ```bash
 python -m scripts.training.evaluate_unet --run-dir "$RUN_A" --preprocessed-root "$DATA" --split test --out-dir "$OUT/A" --save-predictions --benchmark
@@ -229,26 +217,66 @@ python -m scripts.training.export_frozen_predictions --checkpoint "$BEST_C" --pr
 python -m scripts.training.evaluate_finetune --run-dir "$RUN_D" --preprocessed-root "$DATA" --split test --out-dir "$OUT/D" --save-predictions --benchmark
 ```
 
-Utiliser le même GPU et le même conteneur pour A/B/C/D d'un dataset.
-Le chronométrage inclut la fenêtre glissante et les transferts de
-l'inférence, après un volume d'échauffement. Il exclut la lecture des
-données, l'écriture des masques et le calcul des métriques. Pour chaque
-dataset, ranger les JSON sous `<timing-root>/<dataset>/<model>/` puis passer
-`--timing-root` à l'analyse du coût. Elle vérifie les cas et les conditions
-enregistrées avant de comparer les temps.
+Use the same GPU and container for A/B/C/D of one dataset. The timing includes the
+sliding window and the transfers of inference, after one warm-up volume. It
+excludes data loading, writing the masks and computing the metrics. For each
+dataset, put the JSON files under `<timing-root>/<dataset>/<model>/` and pass
+`--timing-root` to the cost analysis, which checks the cases and the recorded
+conditions before comparing times.
 
-Ranger les fichiers NPZ sous `outputs/predictions/<dataset>/<model>/`.
-Pour A et D, prendre les archives dans le sous-dossier `predictions_test`
-des sorties ci-dessus. Pour B et C, les archives sont directement dans le
-dossier de sortie. La commande ci-dessous utilise la même coupe pour l'IRM,
-la référence et les quatre prédictions. `--plane` choisit l'axe du tableau
-prétraité. Pour choisir des cas du classement, donner un CSV
-`dataset,role,case_id` avec `--selection`.
+Put the NPZ files under `outputs/predictions/<dataset>/<model>/`. For A and D, take
+them from the `predictions_test` subfolder of the outputs above; for B and C they
+are directly in the output folder. The command below uses the same slice for the
+MRI, the reference and the four predictions. `--plane` chooses the axis of the
+preprocessed array. To pick cases from the ranking, give a CSV
+`dataset,role,case_id` with `--selection`.
 
 ```bash
 python scripts/analysis/visualize_segmentations.py --prediction-root outputs/predictions
 ```
 
-Conserver les masques et les figures dérivées de l'IRM sur un stockage
-autorisé. Dans le rapport, distinguer D−A de l'effet isolé du
-préentraînement et interpréter FeTA et BOBs comme deux tâches distinctes.
+Keep the masks and MRI-derived figures on authorised storage. In the report,
+distinguish D−A from the isolated effect of pretraining, and treat FeTA and BOBs
+as two separate tasks.
+
+## 8. Notebooks 07–09: model comparison, layer probes, latent geometry
+
+Notebooks 08 and 09 and most of notebook 07 run from files committed in `results/`.
+The rest reads files in `outputs/`, which is not in the repository (it is derived
+from FeTA/BOBs). Re-create it on a GPU cluster with the scripts below, then run the
+notebooks locally. The Slurm wrappers are written for EPFL's Izar
+(Apptainer container `ssl3d_nnunet.sif` built from the project image); submit
+them from the repository root after `mkdir -p logs`. The notebooks are committed
+without outputs.
+
+| Notebook | Reads | Produced by |
+|---|---|---|
+| [07_models_ABCD_story](notebooks/07_models_ABCD_story.ipynb): A/B/C/D on FeTA and BOBs, paired statistics, label efficiency, subgroups, qualitative figures, training cost | `results/raw/` and `results/model_comparison/` (VS/ASSD per brain, archived): enough for sections 1–4 and 7. Sections 5–6 also need `data/nnUNet_preprocessed/`, `data/FeTA/feta_2.4/participants.tsv` and `outputs/predictions/<dataset>/<run>/<case>.npz`, and are skipped without them | [export_test_predictions_izar.sbatch](scripts/analysis/export_test_predictions_izar.sbatch) |
+| [08_layer_probes](notebooks/08_layer_probes.ipynb): a linear probe on each encoder stage, random vs SSL3D | `results/layer_probes/<dataset>_probes_{ssl3d,random}/` (archived, so the notebook runs without data; a new run writes to `outputs/layer_probes/`) | [train_layer_probes_izar.sbatch](scripts/training/train_layer_probes_izar.sbatch) |
+| [09_latent_geometry](notebooks/09_latent_geometry.ipynb): PCA and score-based local dimension of the stage features | `results/latent_geometry/features/` and `score_models/` (archived, so the notebook runs in under a minute without data); a new export writes to `outputs/stage_features/<dataset>_<encoder>_stage<s>.npz` | [export_stage_features_izar.sbatch](scripts/analysis/export_stage_features_izar.sbatch) |
+
+Commands used for the reported results (seed 0 everywhere):
+
+    # 08: test predictions of the 28 runs (CKPT_ROOT/<dataset>/<run>/best.pt, see "Trained models" in the README)
+    CKPT_ROOT=$HOME/checkpoints sbatch scripts/analysis/export_test_predictions_izar.sbatch
+    CKPT_ROOT=$HOME/checkpoints RUNS="A_5 A_10 A_15 A_20 A_30 D_5 D_10 D_15 D_20 D_30" \
+        sbatch scripts/analysis/export_test_predictions_izar.sbatch
+
+    # 09: linear probes, 30 epochs x 250 iterations, patch 128 (FeTA) / 160 (BOBs)
+    RUN_NAME=feta_probes_ssl3d  sbatch scripts/training/train_layer_probes_izar.sbatch --encoder pretrained
+    RUN_NAME=feta_probes_random sbatch scripts/training/train_layer_probes_izar.sbatch --encoder random
+    RUN_NAME=bobs_probes_ssl3d  sbatch scripts/training/train_layer_probes_izar.sbatch --encoder pretrained --dataset bobs
+    RUN_NAME=bobs_probes_random sbatch scripts/training/train_layer_probes_izar.sbatch --encoder random --dataset bobs
+
+    # 10: voxel features of the validation brains (pure blocks, 300 points per class and volume)
+    sbatch scripts/analysis/export_stage_features_izar.sbatch                                # FeTA, stages 1-3, purity 0.9
+    sbatch scripts/analysis/export_stage_features_izar.sbatch --dataset bobs --stages 2 4    # BOBs, purity 0.9
+    sbatch scripts/analysis/export_stage_features_izar.sbatch --dataset bobs --stages 3 --purity 0.6
+
+The BOBs stage 3 features use purity 0.6: at 0.9, too few 8 mm blocks were kept
+for some tissues. Notebook 09 trains one small score model per point
+cloud (about 4 minutes each on a laptop CPU or Apple GPU) and caches it in
+`outputs/latent_geometry/`; the archived models in `results/latent_geometry/score_models/`
+are used when present. Notebook 07 computes VS and ASSD from the predictions
+once and caches them in `outputs/analysis/`. The probes and features use only the
+training and validation splits; the test set is used only in notebook 07.
