@@ -5,6 +5,7 @@ Usage (laptop):
 Output: ~/LFC_data/lfc_montage.png
 Red dots = L_3 endpoints (converted from Slicer LPS to voxels).
 """
+
 import json
 import os
 import sys
@@ -24,7 +25,9 @@ axes = np.atleast_2d(axes)
 for r, sid in enumerate(ids):
     im = nib.load(os.path.join(root, "lfc_train", sid + ".nii.gz"))
     x = np.asarray(im.dataobj, dtype=np.float32)
-    m = json.load(open(os.path.join(root, "lfc_train_label", sid, "L_3.mrk.json")))["markups"][0]
+    m = json.load(open(os.path.join(root, "lfc_train_label", sid, "L_3.mrk.json")))[
+        "markups"
+    ][0]
     p = np.array([c["position"] for c in m["controlPoints"]], dtype=float)
     ras = p * np.array([-1, -1, 1])  # LPS -> RAS
     vox = (np.linalg.inv(im.affine) @ np.c_[ras, np.ones(len(ras))].T).T[:, :3]

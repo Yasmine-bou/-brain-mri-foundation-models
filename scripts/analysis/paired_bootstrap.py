@@ -109,8 +109,10 @@ def main() -> None:
 
     a, b = read_cases(args.cases_a), read_cases(args.cases_b)
     if set(a) != set(b):
-        print(f"Warning: only {len(set(a) & set(b))} common cases are compared "
-              f"({len(a)} in A, {len(b)} in B).")
+        print(
+            f"Warning: only {len(set(a) & set(b))} common cases are compared "
+            f"({len(a)} in A, {len(b)} in B)."
+        )
     if not set(a) & set(b):
         raise SystemExit("The two files share no case_id.")
     columns = args.columns or [c for c in next(iter(a.values())) if c != "case_id"]
@@ -124,29 +126,35 @@ def main() -> None:
         diff = xb - xa
         sums, counts = group_sums(ids, diff, args.cluster_by_subject)
         low, high = bootstrap_ci(sums, counts, args.n_boot, rng)
-        rows.append({
-            "metric": column,
-            "n_cases": len(ids),
-            "n_units": len(sums),
-            f"mean_{args.label_a}": xa.mean(),
-            f"mean_{args.label_b}": xb.mean(),
-            "mean_diff": diff.mean(),
-            "ci95_low": low,
-            "ci95_high": high,
-            f"cases_{args.label_b}_better": int((diff > 0).sum()),
-            "p_signflip": sign_flip_p(sums, counts, 100_000, rng),
-        })
+        rows.append(
+            {
+                "metric": column,
+                "n_cases": len(ids),
+                "n_units": len(sums),
+                f"mean_{args.label_a}": xa.mean(),
+                f"mean_{args.label_b}": xb.mean(),
+                "mean_diff": diff.mean(),
+                "ci95_low": low,
+                "ci95_high": high,
+                f"cases_{args.label_b}_better": int((diff > 0).sum()),
+                "p_signflip": sign_flip_p(sums, counts, 100_000, rng),
+            }
+        )
     adjusted = holm([r["p_signflip"] for r in rows])
     for row, p in zip(rows, adjusted):
         row["p_holm"] = p
 
-    print(f"Difference = {args.label_b} - {args.label_a} (positive favours "
-          f"{args.label_b}; for hd95 negative is better)")
+    print(
+        f"Difference = {args.label_b} - {args.label_a} (positive favours "
+        f"{args.label_b}; for hd95 negative is better)"
+    )
     for row in rows:
-        print(f"{row['metric']:>12}  n={row['n_cases']:<3} "
-              f"{row['mean_diff']:+.4f}  95% CI [{row['ci95_low']:+.4f}, "
-              f"{row['ci95_high']:+.4f}]  p={row['p_signflip']:.4f}  "
-              f"Holm p={row['p_holm']:.4f}")
+        print(
+            f"{row['metric']:>12}  n={row['n_cases']:<3} "
+            f"{row['mean_diff']:+.4f}  95% CI [{row['ci95_low']:+.4f}, "
+            f"{row['ci95_high']:+.4f}]  p={row['p_signflip']:.4f}  "
+            f"Holm p={row['p_holm']:.4f}"
+        )
     if args.out:
         with args.out.open("w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=list(rows[0]))

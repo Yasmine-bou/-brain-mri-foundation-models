@@ -69,10 +69,13 @@ class PipelineDataset(base.SSL3DDataset):
         # Keep only the subjects of the OFFICIAL split (older copies of the dataset
         # class take every volume of the preprocessed training folder, which also
         # holds the validation subjects), then filter by reconstruction pipeline.
-        official = set(json.loads(OFFICIAL_SPLITS_FILE.read_text(encoding="utf-8"))[split])
+        official = set(
+            json.loads(OFFICIAL_SPLITS_FILE.read_text(encoding="utf-8"))[split]
+        )
         reconstruction = _reconstruction_of_subject()
         self.images = [
-            p for p in self.images
+            p
+            for p in self.images
             if (subject := p.name.removesuffix(".b2nd")) in official
             and pipeline in ("all", reconstruction[subject])
         ]
@@ -92,8 +95,13 @@ def final_evaluation_with_cases(model, args, split):
     for i in range(len(dataset)):
         sample = dataset[i]
         prediction = predict_segmentation(
-            model, sample["image"], patch, base.NUM_CLASSES, args.val_overlap,
-            args.device, not args.no_amp,
+            model,
+            sample["image"],
+            patch,
+            base.NUM_CLASSES,
+            args.val_overlap,
+            args.device,
+            not args.no_amp,
         )
         metrics = evaluate_prediction(
             prediction, sample["mask"].numpy(), base.FOREGROUND_LABELS
@@ -110,7 +118,9 @@ def final_evaluation_with_cases(model, args, split):
 
     summary: dict[str, float] = {"num_cases": len(rows)}
     for key in list(rows[0])[1:]:
-        values = [r[key] for r in rows if np.isfinite(r[key])]  # HD95 undefined if absent
+        values = [
+            r[key] for r in rows if np.isfinite(r[key])
+        ]  # HD95 undefined if absent
         summary[key] = float(np.mean(values)) if values else float("nan")
     (run_dir / f"{stem}_summary.json").write_text(json.dumps(summary, indent=2))
     return summary

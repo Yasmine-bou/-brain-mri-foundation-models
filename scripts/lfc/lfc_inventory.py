@@ -4,6 +4,7 @@ Usage (laptop):
     python lfc_inventory.py ~/LFC_data
 Output: ~/LFC_data/lfc_inventory.csv
 """
+
 import csv
 import glob
 import json
@@ -28,7 +29,10 @@ def noise_ratio(x, mask):
     return float(sigma / np.median(x[mask]))
 
 
-ids = sorted((os.path.basename(p)[:-7] for p in glob.glob(os.path.join(img_dir, "*.nii.gz"))), key=int)
+ids = sorted(
+    (os.path.basename(p)[:-7] for p in glob.glob(os.path.join(img_dir, "*.nii.gz"))),
+    key=int,
+)
 rows = []
 for sid in ids:
     im = nib.load(os.path.join(img_dir, sid + ".nii.gz"))
@@ -37,7 +41,9 @@ for sid in ids:
     fg = x[mask]
     row = {
         "id": sid,
-        "file_MB": round(os.path.getsize(os.path.join(img_dir, sid + ".nii.gz")) / 1e6, 2),
+        "file_MB": round(
+            os.path.getsize(os.path.join(img_dir, sid + ".nii.gz")) / 1e6, 2
+        ),
         "shape": "x".join(map(str, x.shape)),
         "spacing": "x".join(f"{z:.2f}" for z in im.header.get_zooms()),
         "orient": "".join(nib.aff2axcodes(im.affine)),
@@ -57,7 +63,11 @@ for sid in ids:
         v = p[1] - p[0]
         row[f"L{k}_mm"] = round(float(np.linalg.norm(v)), 1)
         # LPS (Slicer) : x=Left, y=Posterior, z=Superior
-        row[f"L{k}_axis"] = "LR" if abs(v[0]) == abs(v).max() else ("AP" if abs(v[1]) == abs(v).max() else "SI")
+        row[f"L{k}_axis"] = (
+            "LR"
+            if abs(v[0]) == abs(v).max()
+            else ("AP" if abs(v[1]) == abs(v).max() else "SI")
+        )
         # LPS -> RAS -> voxel : how many points fall inside the image?
         ras = p * np.array([-1, -1, 1])
         vox = (inv @ np.c_[ras, np.ones(len(ras))].T).T[:, :3]

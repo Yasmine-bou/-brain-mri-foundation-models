@@ -62,16 +62,22 @@ class PipelineDataset(SSL3DDataset):
         # Keep only the subjects of the OFFICIAL split (older copies of the dataset
         # class take every volume of the preprocessed training folder), then filter
         # by reconstruction pipeline.
-        official = set(json.loads(OFFICIAL_SPLITS_FILE.read_text(encoding="utf-8"))[split])
+        official = set(
+            json.loads(OFFICIAL_SPLITS_FILE.read_text(encoding="utf-8"))[split]
+        )
         reconstruction = _reconstruction_of_subject()
         self.images = [
-            p for p in self.images
+            p
+            for p in self.images
             if (subject := p.name.removesuffix(".b2nd")) in official
             and pipeline in ("all", reconstruction[subject])
         ]
         if not self.images:
             raise RuntimeError(f"No {pipeline} volume in the {split} split")
-        print(f"[crosspipeline] {split}: {len(self.images)} {pipeline} volumes", flush=True)
+        print(
+            f"[crosspipeline] {split}: {len(self.images)} {pipeline} volumes",
+            flush=True,
+        )
 
 
 def run_train(argv: list[str]) -> None:

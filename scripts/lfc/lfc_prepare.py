@@ -7,6 +7,7 @@ Usage (laptop):
     python lfc_prepare.py ~/LFC_data 25 199 253 364 523 723 958 1040
 Output: ~/LFC_data/prepared/ (images/ + landmarks.csv) and ~/LFC_data/lfc_prepared.tar.gz
 """
+
 import csv
 import json
 import os
@@ -32,13 +33,18 @@ for sid in ids:
     name = f"lfc-{sid}_0000.nii.gz"
     nib.save(new, os.path.join(out, "images", name))
 
-    row = {"case": f"lfc-{sid}", "orig_id": sid,
-           "orig_orient": "".join(nib.aff2axcodes(img.affine)),
-           "new_orient": "".join(nib.aff2axcodes(new.affine)),
-           "shape": "x".join(map(str, data.shape)),
-           "spacing_mm": "x".join(f"{z:.2f}" for z in new.header.get_zooms())}
+    row = {
+        "case": f"lfc-{sid}",
+        "orig_id": sid,
+        "orig_orient": "".join(nib.aff2axcodes(img.affine)),
+        "new_orient": "".join(nib.aff2axcodes(new.affine)),
+        "shape": "x".join(map(str, data.shape)),
+        "spacing_mm": "x".join(f"{z:.2f}" for z in new.header.get_zooms()),
+    }
     for k, label in ((3, "TCD"), (5, "L5"), (6, "L6")):
-        m = json.load(open(os.path.join(root, "lfc_train_label", sid, f"L_{k}.mrk.json")))["markups"][0]
+        m = json.load(
+            open(os.path.join(root, "lfc_train_label", sid, f"L_{k}.mrk.json"))
+        )["markups"][0]
         p = np.array([c["position"] for c in m["controlPoints"]], dtype=float)
         row[f"{label}_mm"] = round(float(np.linalg.norm(p[1] - p[0])), 2)
     rows.append(row)
