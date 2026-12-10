@@ -14,6 +14,9 @@ from matplotlib.colors import ListedColormap
 from matplotlib.patches import Patch
 
 DATASETS = {"feta": "Dataset101_FeTA", "bobs": "Dataset102_BOBs"}
+# Masks re-exported on a GPU can differ from the archived run by a few voxels
+# (mixed precision): accept the same tolerance as compare_with_archive.py.
+DICE_TOLERANCE = 1e-4
 COLORS = ("#54b4e9", "#efa62a", "#fbf28a", "#007b59", "#2f55cf", "#ab4b88", "#dc5342")
 
 
@@ -63,7 +66,11 @@ def verified_prediction(path, target, row):
         total = np.count_nonzero(p) + np.count_nonzero(t)
         score = 2 * np.count_nonzero(p & t) / total if total else np.nan
         if not np.isclose(
-            score, float(row[f"dice_{label}"]), atol=1e-6, rtol=0, equal_nan=True
+            score,
+            float(row[f"dice_{label}"]),
+            atol=DICE_TOLERANCE,
+            rtol=0,
+            equal_nan=True,
         ):
             raise ValueError(
                 f"{path} does not reproduce the saved Dice for class {label}"
