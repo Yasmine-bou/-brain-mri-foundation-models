@@ -75,7 +75,7 @@ Two environments are used:
       python -m pip install -r requirements.txt
 
 - **Preprocessing, training and evaluation (GPU):** the Docker image `petermcgor/nnunetv2:1.1.0-nnssl`, which contains nnU-Net v2, nnssl, PyTorch and CUDA.
-  On a Slurm cluster we ran it as an Apptainer container (`ssl3d_nnunet.sif`); see section 3 of the [guide](REPRODUCIBILITY_GUIDE.md).
+  On a Slurm cluster we ran it as an Apptainer container (`ssl3d_nnunet.sif`); see section 1 of the [guide](REPRODUCIBILITY_GUIDE.md).
 
 ## Reproducing the results
 
@@ -125,7 +125,7 @@ closes). Steps 5 and 6 were tested on Izar with the shared checkpoints.
 
 **Step 3 — test data.** FeTA and BOBs cannot be redistributed: request them as described in
 [data/README.md](data/README.md). Preprocessing uses Docker, so run it on a computer with Docker (no GPU needed,
-section 2 of the [guide](REPRODUCIBILITY_GUIDE.md)), then copy the result to the cluster:
+section 4 of the [guide](REPRODUCIBILITY_GUIDE.md)), then copy the result to the cluster:
 
     python -m scripts.run_pipeline prepare --dataset all     # on the computer with Docker
     rsync -av data/nnUNet_preprocessed/ <user>@izar.hpc.epfl.ch:~/brain-mri-foundation-models/data/nnUNet_preprocessed/
@@ -165,7 +165,7 @@ Every evaluated run should print `OK` (largest per-case Dice difference below 1e
 
 ### 3. Retrain everything
 
-Preprocessing, the training commands of every model and the Slurm wrappers are described in sections 2 and 3
+Preprocessing, the training commands of every model and the Slurm wrappers are described in sections 4 and 5
 of the [guide](REPRODUCIBILITY_GUIDE.md). Every run's settings are in `results/raw/**/config.json`; after
 training, evaluate with steps 5 and 6 above (`CKPT_ROOT=<folder with your runs>`).
 
@@ -177,7 +177,7 @@ Without data or GPU (about one minute):
 
 The smoke test trains A, B, C and D for two short epochs on synthetic volumes, with a tiny stand-in for the
 nnU-Net network, then resumes and evaluates them: it checks the code paths, not the results. Checks on the real
-data and the SSL3D weights are in section 6 of the guide.
+data and the SSL3D weights are in section 3 of the guide.
 
 ## Data splits and model selection
 
