@@ -18,10 +18,30 @@ DATASETS = {"feta": "Dataset101_FeTA", "bobs": "Dataset102_BOBs"}
 # precision): up to 3e-4 per-class Dice for model A on the shared checkpoints.
 # A mask from another model or scan differs by more than 1e-2.
 DICE_TOLERANCE = 1e-3
-COLORS = ("#54b4e9", "#efa62a", "#fbf28a", "#007b59", "#2f55cf", "#ab4b88", "#dc5342")
+# One colour per tissue, shared by both datasets (BOBs "cortical grey matter" is
+# drawn as FeTA "grey matter"). Red is kept for error voxels only.
+TISSUE_COLORS = {
+    "external csf": "#54b4e9",
+    "grey matter": "#efa62a",
+    "white matter": "#fbf28a",
+    "ventricles": "#007b59",
+    "cerebellum": "#2f55cf",
+    "deep grey matter": "#ab4b88",
+    "brainstem": "#8c6d31",
+    "hippocampus and amygdala": "#b8e186",
+}
+ERROR_COLOR = "#ff3b57"
+DATASET_NAMES = {"feta": "FeTA", "bobs": "BOBs"}
+FIGURE_WIDTH = 7.2  # inches, full page width of the report
+CROP_MARGIN = 4  # voxels kept around the reference mask
 
 
-def plot_case(axes, image, target, predictions, difficult, plane=0):
+def tissue(name):
+    return "grey matter" if name == "cortical grey matter" else name
+
+
+def plot_case(axes, image, target, predictions, names, difficult, plane=0):
+    """Draw one scan: MRI, reference, A-D, and for difficult cases A and D errors."""
     if image.shape != target.shape or not np.isfinite(image).all() or not target.any():
         raise ValueError("Expected aligned MRI and nonempty reference mask")
     reference = np.moveaxis(target, plane, 0)
@@ -32,29 +52,94 @@ def plot_case(axes, image, target, predictions, difficult, plane=0):
         model: np.take(array, index, axis=plane) for model, array in predictions.items()
     }
     limits = np.percentile(sl[gt > 0], [1, 99])
+    rows, cols = np.nonzero(gt)
+    half = (max(np.ptp(rows), np.ptp(cols)) + 1) / 2 + CROP_MARGIN
+    centre = ((rows.min() + rows.max()) / 2, (cols.min() + cols.max()) / 2)
+    cmap = ListedColormap([TISSUE_COLORS[tissue(names[v])] for v in range(1, 8)])
     for axis in axes:
         axis.imshow(sl, cmap="gray", vmin=limits[0], vmax=limits[1], origin="lower")
+        axis.set_xlim(centre[1] - half, centre[1] + half)
+        axis.set_ylim(centre[0] - half, centre[0] + half)
         axis.axis("off")
-    cmap = ListedColormap(COLORS)
     for axis, mask in zip(axes[1:], [gt, *(slices[m] for m in MODELS)]):
         axis.imshow(
             np.ma.masked_equal(mask, 0),
             cmap=cmap,
-            vmin=1,
-            vmax=7,
+            vmin=0.5,
+            vmax=7.5,
             alpha=0.78,
             interpolation="nearest",
             origin="lower",
         )
     if difficult:
         for axis, model in zip(axes[6:], ("A", "D")):
-            prediction = slices[model]
             axis.imshow(
-                np.ma.masked_where(prediction == gt, np.ones_like(gt)),
-                cmap=ListedColormap(["#ff3b57"]),
-                alpha=0.7,
+                np.ma.masked_where(slices[model] == gt, np.ones_like(gt)),
+                cmap=ListedColormap([ERROR_COLOR]),
+                alpha=0.8,
+                interpolation="nearest",
                 origin="lower",
             )
+
+
+def draw_figure(cases, difficult, plane=0):
+    """cases: list of (dataset, image, target, {model: prediction}). Returns the figure."""
+    titles = ["T2w MRI", "Reference", *MODELS]
+    if difficult:
+        titles += ["A errors", "D errors"]
+    side = FIGURE_WIDTH / len(titles)
+    fig, axes = plt.subplots(
+        len(cases),
+        len(titles),
+        figsize=(FIGURE_WIDTH, side * len(cases)),
+        squeeze=False,
+        gridspec_kw={"wspace": 0.03, "hspace": 0.03},
+    )
+    # Edges at the figure border: save_plot uses a tight bounding box, which
+    # keeps the titles above and the legend below.
+    fig.subplots_adjust(left=0, right=1, bottom=0, top=1)
+    for axis, title in zip(axes[0], titles):
+        axis.set_title(title, fontsize=8)
+    shown = {}
+    for (dataset, image, target, predictions), panel in zip(cases, axes):
+        names = class_names(dataset)
+        plot_case(panel, image, target, predictions, names, difficult, plane)
+        panel[0].text(
+            -0.06,
+            0.5,
+            DATASET_NAMES[dataset],
+            transform=panel[0].transAxes,
+            rotation=90,
+            ha="right",
+            va="center",
+            fontsize=8,
+        )
+        for name in names.values():
+            shown.setdefault(tissue(name), set()).add(DATASET_NAMES[dataset])
+    datasets = {DATASET_NAMES[case[0]] for case in cases}
+    handles = [
+        Patch(
+            color=color,
+            label=name
+            if shown[name] == datasets
+            else f"{name} ({min(shown[name])} only)",
+        )
+        for name, color in TISSUE_COLORS.items()
+        if name in shown
+    ]
+    if difficult:
+        handles.append(Patch(color=ERROR_COLOR, label="error (differs from reference)"))
+    fig.legend(
+        handles=handles,
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.01),
+        ncol=4,
+        fontsize=7,
+        frameon=False,
+        handlelength=1.2,
+        columnspacing=1.2,
+    )
+    return fig
 
 
 def verified_prediction(path, target, row):
@@ -165,21 +250,8 @@ def main():
 
     runs, _ = inspect_runs(args.raw_root)
     for role in roles:
-        difficult = role != "median"
-        selected = [row for row in selection if row["role"] == role]
-        titles = ["T2w MRI", "Reference", *MODELS]
-        if difficult:
-            titles += ["A errors", "D errors"]
-        fig, axes = plt.subplots(
-            len(selected),
-            len(titles),
-            figsize=(1.35 * len(titles), max(3, 2.4 * len(selected))),
-            layout="constrained",
-            squeeze=False,
-        )
-        for axis, title in zip(axes[0], titles):
-            axis.set_title(title, fontsize=9)
-        for index, (row, panel) in enumerate(zip(selected, axes)):
+        cases = []
+        for row in (row for row in selection if row["role"] == role):
             dataset, case = row["dataset"], row["case_id"]
             source = (
                 args.data_root
@@ -194,33 +266,15 @@ def main():
             )
             predictions = {}
             for model in MODELS:
-                cases = runs[dataset, "full", model, FULL_SIZES[dataset]]["cases"]
-                metrics = next(entry for entry in cases if entry["case_id"] == case)
+                cases_run = runs[dataset, "full", model, FULL_SIZES[dataset]]["cases"]
+                metrics = next(entry for entry in cases_run if entry["case_id"] == case)
                 predictions[model] = verified_prediction(
                     args.prediction_root / dataset / model / f"{case}.npz",
                     target,
                     metrics,
                 )
-            plot_case(panel, image, target, predictions, difficult, args.plane)
-            panel[0].text(
-                0,
-                1.02,
-                "FeTA" if dataset == "feta" else "BOBs",
-                transform=panel[0].transAxes,
-                fontsize=8,
-            )
-            names = class_names(dataset)
-            axes[index, -1].legend(
-                handles=[
-                    Patch(color=color, label=names[label])
-                    for label, color in enumerate(COLORS, 1)
-                ],
-                loc="upper right",
-                bbox_to_anchor=(1.0, -0.02),
-                ncol=2,
-                fontsize=6,
-                frameon=False,
-            )
+            cases.append((dataset, image, target, predictions))
+        fig = draw_figure(cases, role != "median", args.plane)
         name = {
             "difficult": "qualitative_difficult_cases",
             "median": "qualitative_comparison",
