@@ -123,14 +123,24 @@ closes). Steps 5 and 6 were tested on Izar with the shared checkpoints.
     mkdir -p $HOME/containers
     apptainer build $HOME/containers/ssl3d_nnunet.sif docker://petermcgor/nnunetv2:1.1.0-nnssl
 
-**Step 3 — test data.** FeTA and BOBs cannot be redistributed: request them as described in
-[data/README.md](data/README.md). Preprocessing uses Docker, so run it on a computer with Docker (no GPU needed,
-section 4 of the [guide](REPRODUCIBILITY_GUIDE.md)), then copy the result to the cluster:
+**Step 3 — data.** FeTA and BOBs cannot be redistributed publicly. With the agreement of the
+supervising lab, the course staff can access them in this
+[restricted Google Drive folder](https://drive.google.com/drive/folders/1XLhVmBSaFQhwrq-jDrHktd1LpNMKo-J5?usp=sharing)
+(request access with your EPFL address). Anyone else should request the data as described in
+[data/README.md](data/README.md). Place the downloaded folders in `data/` of your local copy
+(ignored by git):
+
+    data/FeTA/feta_2.4/                                  ← feta_2.4 in Drive
+    data/bobs/resampled75/                               ← resampled75 in Drive
+    data/bobs/neonatal_bobsV1.0/phenotype/sessions.tsv   ← sessions.tsv in Drive
+
+Preprocessing uses Docker, so run it on a computer with Docker (no GPU needed, section 4 of the
+[guide](REPRODUCIBILITY_GUIDE.md)), then copy the result to the cluster:
 
     python -m scripts.run_pipeline prepare --dataset all     # on the computer with Docker
     rsync -av data/nnUNet_preprocessed/ <user>@izar.hpc.epfl.ch:~/brain-mri-foundation-models/data/nnUNet_preprocessed/
 
-Only `SSL3D_test/` and the `ptPlans__*.json` file of each dataset are needed. Check on the cluster:
+Only `SSL3D_test/` and the `ptPlans__*.json` file of each dataset are needed for evaluation. Check on the cluster:
 
     ls data/nnUNet_preprocessed/Dataset101_FeTA/SSL3D_test | wc -l   # 48
     ls data/nnUNet_preprocessed/Dataset102_BOBs/SSL3D_test | wc -l   # 42
